@@ -1,0 +1,1893 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Aivelo API",
+    "version": "1.0.0",
+    "description": "Proposed REST contract for Aivelo internal V1. Better Auth-managed routes are configured/documented separately from the installed version."
+  },
+  "servers": [
+    {
+      "url": "https://{apiHost}/api/v1",
+      "variables": {
+        "apiHost": {
+          "default": "api.example.com"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "System"
+    },
+    {
+      "name": "Me"
+    },
+    {
+      "name": "Projects"
+    },
+    {
+      "name": "Ideas"
+    },
+    {
+      "name": "Storyboards"
+    },
+    {
+      "name": "Voices"
+    },
+    {
+      "name": "Generation"
+    },
+    {
+      "name": "Videos"
+    },
+    {
+      "name": "Assets"
+    },
+    {
+      "name": "Instagram"
+    },
+    {
+      "name": "Publishing"
+    },
+    {
+      "name": "Scheduling"
+    },
+    {
+      "name": "Internal"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "betterAuthSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "<confirm-from-installed-better-auth>",
+        "description": "Cookie name is deliberately a placeholder until Better Auth configuration is selected."
+      }
+    },
+    "schemas": {
+      "Preferences": {
+        "type": "object",
+        "properties": {
+          "defaultVoicePresetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Kolkata"
+          }
+        },
+        "required": [
+          "timezone"
+        ],
+        "additionalProperties": false
+      },
+      "CreateProject": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "BrainstormRequest": {
+        "type": "object",
+        "properties": {
+          "interest": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "audienceContext": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "interest"
+        ],
+        "additionalProperties": false
+      },
+      "StoryboardRequest": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "audienceContext": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "referenceNotes": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "voicePresetId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "voicePresetId"
+        ],
+        "additionalProperties": false
+      },
+      "RevisionRequest": {
+        "type": "object",
+        "properties": {
+          "baseVersionId": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "sceneId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseVersionId",
+          "request"
+        ],
+        "additionalProperties": false
+      },
+      "PublishRequest": {
+        "type": "object",
+        "properties": {
+          "videoVersionId": {
+            "type": "string"
+          },
+          "instagramConnectionId": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "videoVersionId",
+          "instagramConnectionId",
+          "caption"
+        ],
+        "additionalProperties": false
+      },
+      "ScheduleRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PublishRequest"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scheduledAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "timezone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "scheduledAt",
+              "timezone"
+            ]
+          }
+        ]
+      },
+      "GenerationRequest": {
+        "type": "object",
+        "properties": {
+          "storyboardVersionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "storyboardVersionId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Liveness/readiness check",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Get current authenticated user",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ]
+      }
+    },
+    "/me/preferences": {
+      "patch": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Update default voice and timezone",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preferences"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "List own projects",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Create project",
+        "responses": {
+          "201": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProject"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Get project",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Update project draft metadata",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Delete project and revoke access",
+        "responses": {
+          "202": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/brainstorms": {
+      "post": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "Generate optional topic suggestions",
+        "responses": {
+          "202": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrainstormRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/storyboards": {
+      "get": {
+        "tags": [
+          "Storyboards"
+        ],
+        "summary": "List storyboard versions",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Storyboards"
+        ],
+        "summary": "Generate storyboard",
+        "responses": {
+          "202": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoryboardRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/storyboards/{versionId}": {
+      "get": {
+        "tags": [
+          "Storyboards"
+        ],
+        "summary": "Get exact storyboard version",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/storyboards/{versionId}/revisions": {
+      "post": {
+        "tags": [
+          "Storyboards"
+        ],
+        "summary": "Create revision from exact base version",
+        "responses": {
+          "202": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/storyboards/{versionId}/draft": {
+      "patch": {
+        "tags": [
+          "Storyboards"
+        ],
+        "summary": "Edit mutable draft fields only",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/storyboards/{versionId}/approval": {
+      "post": {
+        "tags": [
+          "Storyboards"
+        ],
+        "summary": "Approve exact storyboard version",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/voice-presets": {
+      "get": {
+        "tags": [
+          "Voices"
+        ],
+        "summary": "List configured voice presets",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ]
+      }
+    },
+    "/voice-presets/{presetId}/preview": {
+      "get": {
+        "tags": [
+          "Voices"
+        ],
+        "summary": "Get voice preview",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "presetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/generation-jobs": {
+      "post": {
+        "tags": [
+          "Generation"
+        ],
+        "summary": "Start generation from approved storyboard",
+        "responses": {
+          "202": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generation-jobs/{jobId}": {
+      "get": {
+        "tags": [
+          "Generation"
+        ],
+        "summary": "Get generation job status",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/generation-jobs/{jobId}/cancel": {
+      "post": {
+        "tags": [
+          "Generation"
+        ],
+        "summary": "Request generation cancellation",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/generation-jobs/{jobId}/retry": {
+      "post": {
+        "tags": [
+          "Generation"
+        ],
+        "summary": "Retry safe retryable failure",
+        "responses": {
+          "202": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/videos": {
+      "get": {
+        "tags": [
+          "Videos"
+        ],
+        "summary": "List video versions",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/videos/{videoVersionId}": {
+      "get": {
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Get video metadata and validation",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "videoVersionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/videos/{videoVersionId}/approval": {
+      "post": {
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Approve validated video version",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "videoVersionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/videos/{videoVersionId}/download": {
+      "get": {
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Get authorized short-lived download",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "videoVersionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/assets/{assetId}/access": {
+      "get": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Issue authorized short-lived asset URL",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/integrations/instagram/connections": {
+      "post": {
+        "tags": [
+          "Instagram"
+        ],
+        "summary": "Start session-bound Meta OAuth",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ]
+      }
+    },
+    "/integrations/instagram/callback": {
+      "get": {
+        "tags": [
+          "Instagram"
+        ],
+        "summary": "Validate and process Meta OAuth callback",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        }
+      }
+    },
+    "/integrations/instagram/connection": {
+      "get": {
+        "tags": [
+          "Instagram"
+        ],
+        "summary": "Get own Instagram connection",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Instagram"
+        ],
+        "summary": "Disconnect own Instagram connection",
+        "responses": {
+          "204": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/publish-intents": {
+      "post": {
+        "tags": [
+          "Publishing"
+        ],
+        "summary": "Request immediate publish of approved video",
+        "responses": {
+          "202": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/publish-intents/{publishIntentId}": {
+      "get": {
+        "tags": [
+          "Publishing"
+        ],
+        "summary": "Get publish status and confirmed result",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "publishIntentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/projects/{projectId}/schedules": {
+      "post": {
+        "tags": [
+          "Scheduling"
+        ],
+        "summary": "Schedule approved video",
+        "responses": {
+          "201": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/schedules": {
+      "get": {
+        "tags": [
+          "Scheduling"
+        ],
+        "summary": "List own schedules",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ]
+      }
+    },
+    "/schedules/{scheduleId}": {
+      "get": {
+        "tags": [
+          "Scheduling"
+        ],
+        "summary": "Get schedule",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Scheduling"
+        ],
+        "summary": "Reschedule before worker claim",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Scheduling"
+        ],
+        "summary": "Cancel schedule if atomic cancellation wins",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/internal/v1/jobs/{jobId}/events": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "Receive authenticated worker event",
+        "responses": {
+          "202": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/internal/v1/publish-intents/{publishIntentId}/reconcile": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "Record Meta reconciliation result",
+        "responses": {
+          "200": {
+            "description": "Successful response or accepted operation"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          },
+          "409": {
+            "description": "Conflict or invalid state"
+          }
+        },
+        "parameters": [
+          {
+            "name": "publishIntentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/operations/{operationId}": {
+      "parameters": [
+        {
+          "name": "operationId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Generation"
+        ],
+        "summary": "Get asynchronous planning, brainstorm or revision operation status/result",
+        "security": [
+          {
+            "betterAuthSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation status/result"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found or not owned"
+          }
+        }
+      }
+    }
+  }
+}

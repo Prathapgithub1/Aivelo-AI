@@ -1,0 +1,7 @@
+{
+  "extends": "@aivelo/config/typescript/react.json",
+  "compilerOptions": {
+    "types": ["node", "vitest/globals"]
+  },
+  "include": ["src/**/*"]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "aivelo-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Aivelo — AI-powered educational explainer video generation SaaS monorepo",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --workspace-concurrency=4 dev",
+    "dev:web": "pnpm --filter @aivelo/web dev",
+    "dev:api": "pnpm --filter @aivelo/api dev",
+    "dev:worker": "pnpm --filter @aivelo/worker dev",
+    "dev:renderer": "pnpm --filter @aivelo/renderer dev",
+    "build": "pnpm --filter ./packages/* build && pnpm --filter ./apps/* build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.20.0",
+    "@types/node": "^22.13.4",
+    "eslint": "^9.20.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "globals": "^15.15.0",
+    "prettier": "^3.5.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.24.0",
+    "vitest": "^3.0.5"
+  }
+}

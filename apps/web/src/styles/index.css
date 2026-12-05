@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --aivelo-bg: #f7f6f2;
+  --aivelo-surface: #ffffff;
+  --aivelo-ink: #202033;
+  --aivelo-accent: #7167f5;
+  --aivelo-lavender: #eeecff;
+}
+
+body {
+  background-color: var(--aivelo-bg);
+  color: var(--aivelo-ink);
+  margin: 0;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}

@@ -1,0 +1,10 @@
+{
+  "extends": "@aivelo/config/typescript/base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "module": "ESNext"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["**/*.test.ts"]
+}
