@@ -9,8 +9,9 @@ describe('API Health Endpoint', () => {
     const response = await request(app).get('/api/v1/health');
 
     expect(response.status).toBe(200);
-    expect(response.body.status).toBe('ok');
+    expect(['ok', 'degraded']).toContain(response.body.status);
     expect(response.body.service).toBe('@aivelo/api');
+    expect(['connected', 'disconnected', 'unconfigured']).toContain(response.body.checks.database);
     expect(typeof response.body.timestamp).toBe('string');
     expect(response.headers['x-request-id']).toBeDefined();
   });

@@ -1,18 +1,18 @@
 import { createLogger } from '@aivelo/logger';
 import { createApp } from './app.js';
 import { apiEnv } from './config/env.js';
-import { connectDatabase, disconnectDatabase } from './database/connection.js';
+import { connectDatabase, disconnectDatabase } from './config/database.js';
 
 const logger = createLogger({ service: '@aivelo/api' });
 
 async function start(): Promise<void> {
-  await connectDatabase(apiEnv.MONGODB_URI, logger);
+  await connectDatabase(logger);
 
   const app = createApp({ logger });
   const server = app.listen(apiEnv.PORT, () => {
     logger.info(
       { port: apiEnv.PORT, basePath: apiEnv.API_BASE_PATH },
-      'Aivelo API server started.',
+      'Aivelo API started successfully',
     );
   });
 

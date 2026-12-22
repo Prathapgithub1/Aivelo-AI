@@ -1,11 +1,20 @@
-import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import { z } from 'zod';
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const rootEnvPath = path.resolve(currentDir, '../../../../.env');
+const apiEnvPath = path.resolve(currentDir, '../../.env');
+
+dotenv.config({ path: rootEnvPath });
+dotenv.config({ path: apiEnvPath, override: true });
 
 const apiEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(5000),
   API_BASE_PATH: z.string().default('/api/v1'),
-  MONGODB_URI: z.string().optional(),
+  MONGODB_URI: z.string().trim().min(1).optional(),
   BETTER_AUTH_SECRET: z.string().optional(),
   BETTER_AUTH_URL: z.string().url().optional(),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
