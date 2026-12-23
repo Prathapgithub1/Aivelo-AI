@@ -7,3 +7,8 @@ const webEnvSchema = z.object({
 export const webEnv = webEnvSchema.parse({
   PARCEL_API_URL: process.env.PARCEL_API_URL || 'http://localhost:5000/api/v1',
 });
+
+/**
+ * Derive the API origin used by Better Auth client (/api/auth/*) from PARCEL_API_URL.
+ */
+export const authServerBaseUrl = new URL(webEnv.PARCEL_API_URL).origin;

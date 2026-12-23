@@ -1,14 +1,27 @@
 import { createLogger } from '@aivelo/logger';
 import { createApp } from './app.js';
-import { apiEnv } from './config/env.js';
-import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { getAuth, initAuth } from './config/auth.js';
+import {
+  connectDatabase,
+  disconnectDatabase,
+  getDatabase,
+  getMongoClient,
+} from './config/database.js';
+import { apiEnv, validateAuthStartupEnv } from './config/env.js';
 
 const logger = createLogger({ service: '@aivelo/api' });
 
 async function start(): Promise<void> {
+  validateAuthStartupEnv(apiEnv);
   await connectDatabase(logger);
 
-  const app = createApp({ logger });
+  initAuth({
+    db: getDatabase(),
+    client: getMongoClient(),
+    logger,
+  });
+
+  const app = createApp({ logger, auth: getAuth() });
   const server = app.listen(apiEnv.PORT, () => {
     logger.info(
       { port: apiEnv.PORT, basePath: apiEnv.API_BASE_PATH },

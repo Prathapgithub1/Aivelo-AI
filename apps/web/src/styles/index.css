@@ -6,13 +6,19 @@
   --aivelo-bg: #f7f6f2;
   --aivelo-surface: #ffffff;
   --aivelo-ink: #202033;
+  --aivelo-muted: #777786;
   --aivelo-accent: #7167f5;
+  --aivelo-accent-hover: #5e53e5;
+  --aivelo-primary: #5144d3;
   --aivelo-lavender: #eeecff;
+  --aivelo-hairline: #ebeae5;
+  --aivelo-active-border: #e4e3dd;
 }
 
 body {
   background-color: var(--aivelo-bg);
   color: var(--aivelo-ink);
   margin: 0;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, sans-serif;
 }

@@ -111,6 +111,14 @@ export function getDatabase(): Db {
   return database;
 }
 
+export function getMongoClient(): MongoClient {
+  if (!client) {
+    throw new Error('MongoDB is not connected. Call connectDatabase() before accessing the MongoDB client.');
+  }
+
+  return client;
+}
+
 export async function disconnectDatabase(logger: Logger = createLogger({ service: '@aivelo/api' })): Promise<void> {
   if (!client) {
     return;

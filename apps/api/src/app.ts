@@ -1,19 +1,25 @@
+import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { createLogger, type Logger } from '@aivelo/logger';
-import { apiEnv } from './config/env.js';
+import { AUTH_BASE_PATH, getAuth, type AiveloAuth } from './config/auth.js';
+import { apiEnv, parseWebOrigins } from './config/env.js';
 import { AppError, createErrorHandler } from './middleware/error-handler.js';
 import { requestIdMiddleware } from './middleware/request-id.js';
-import { apiRouter } from './routes/index.js';
+import { createApiRouter } from './routes/index.js';
 
 export interface CreateAppOptions {
   logger?: Logger;
+  auth?: AiveloAuth;
+  allowedEmails?: ReadonlySet<string>;
+  allowedOrigins?: string[];
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const logger = options.logger ?? createLogger({ service: '@aivelo/api' });
+  const allowedOrigins = options.allowedOrigins ?? parseWebOrigins(apiEnv.WEB_ORIGIN);
   const app = express();
 
   app.disable('x-powered-by');
@@ -21,10 +27,38 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(helmet());
   app.use(
     cors({
-      origin: apiEnv.WEB_ORIGIN,
+      origin: (origin, callback) => {
+        // Allow non-browser requests with no Origin header (e.g. curl, server health checks).
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (allowedOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
     }),
   );
+
+  // Mount Better Auth handler BEFORE express.json() so it can read the raw body stream.
+  app.all(`${AUTH_BASE_PATH}/*`, (req, res, next) => {
+    const requestOrigin = req.headers.origin;
+    if (requestOrigin && !allowedOrigins.includes(requestOrigin)) {
+      next(new AppError(403, 'FORBIDDEN', 'Origin is not allowed.'));
+      return;
+    }
+
+    try {
+      const auth = options.auth ?? getAuth();
+      void toNodeHandler(auth)(req, res).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.use(express.json({ limit: '1mb' }));
   app.use(
     pinoHttp({
@@ -35,7 +69,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }),
   );
 
-  app.use(apiEnv.API_BASE_PATH, apiRouter);
+  app.use(
+    apiEnv.API_BASE_PATH,
+    createApiRouter({
+      auth: options.auth,
+      allowedEmails: options.allowedEmails,
+    }),
+  );
 
   app.use((_req, _res, next) => {
     next(new AppError(404, 'NOT_FOUND', 'Route not found.'));

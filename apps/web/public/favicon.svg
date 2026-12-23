@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Aivelo">
+  <rect width="64" height="64" rx="16" fill="#EEECFF" />
+  <g transform="translate(32 32) skewX(-18) translate(-32 -32)">
+    <rect x="19.5" y="16" width="9" height="32" fill="#6359F3" />
+    <rect x="35.5" y="16" width="9" height="12" fill="#9A93FA" />
+    <rect x="35.5" y="34" width="9" height="14" fill="#6359F3" />
+  </g>
+</svg>

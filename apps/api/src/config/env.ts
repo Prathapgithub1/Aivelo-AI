@@ -15,8 +15,9 @@ const apiEnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),
   API_BASE_PATH: z.string().default('/api/v1'),
   MONGODB_URI: z.string().trim().min(1).optional(),
-  BETTER_AUTH_SECRET: z.string().optional(),
+  BETTER_AUTH_SECRET: z.string().trim().min(1).optional(),
   BETTER_AUTH_URL: z.string().url().optional(),
+  AIVELO_ALLOWED_EMAILS: z.string().optional(),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
@@ -31,6 +32,40 @@ export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 export function loadApiEnv(raw: NodeJS.ProcessEnv = process.env): ApiEnv {
   return apiEnvSchema.parse(raw);
+}
+
+export function parseWebOrigins(raw: string = apiEnv.WEB_ORIGIN): string[] {
+  return raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+export function validateAuthStartupEnv(env: ApiEnv = apiEnv): void {
+  const secret = env.BETTER_AUTH_SECRET?.trim() ?? '';
+  if (!secret) {
+    throw new Error(
+      'Missing required environment variable: BETTER_AUTH_SECRET. Generate one with: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'base64url\'))"',
+    );
+  }
+
+  if (secret.length < 32) {
+    throw new Error(
+      'BETTER_AUTH_SECRET must be at least 32 characters long for secure session signing.',
+    );
+  }
+
+  if (env.NODE_ENV === 'production') {
+    if (!env.BETTER_AUTH_URL) {
+      throw new Error('Missing required environment variable in production: BETTER_AUTH_URL.');
+    }
+
+    if (!env.AIVELO_ALLOWED_EMAILS?.trim()) {
+      throw new Error(
+        'Missing required environment variable in production: AIVELO_ALLOWED_EMAILS.',
+      );
+    }
+  }
 }
 
 export const apiEnv = loadApiEnv();

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "@parcel/resolver-default": {
+    "packageExports": true
+  },
   "description": "Aivelo — AI-powered educational explainer video generation SaaS monorepo",
   "packageManager": "pnpm@12.26.0",
   "engines": {
