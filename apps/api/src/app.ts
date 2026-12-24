@@ -8,6 +8,11 @@ import { AUTH_BASE_PATH, getAuth, type AiveloAuth } from './config/auth.js';
 import { apiEnv, parseWebOrigins } from './config/env.js';
 import { AppError, createErrorHandler } from './middleware/error-handler.js';
 import { requestIdMiddleware } from './middleware/request-id.js';
+import type {
+  CreateVoicesRouterOptions,
+  UserPreferencesRepository,
+} from './modules/preferences/index.js';
+import type { ProjectsRepository } from './modules/projects/index.js';
 import { createApiRouter } from './routes/index.js';
 
 export interface CreateAppOptions {
@@ -15,6 +20,9 @@ export interface CreateAppOptions {
   auth?: AiveloAuth;
   allowedEmails?: ReadonlySet<string>;
   allowedOrigins?: string[];
+  projectsRepository?: ProjectsRepository;
+  preferencesRepository?: UserPreferencesRepository;
+  voicePresetsProvider?: CreateVoicesRouterOptions['presetsProvider'];
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -74,6 +82,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createApiRouter({
       auth: options.auth,
       allowedEmails: options.allowedEmails,
+      projectsRepository: options.projectsRepository,
+      preferencesRepository: options.preferencesRepository,
+      voicePresetsProvider: options.voicePresetsProvider,
     }),
   );
 

@@ -34,13 +34,16 @@ export function createErrorHandler(logger: Logger) {
       return;
     }
 
-    if (err instanceof ZodError) {
+    if (
+      err instanceof ZodError ||
+      (err instanceof Error && err.name === 'ZodError' && typeof (err as ZodError).flatten === 'function')
+    ) {
       const payload: ApiErrorResponse = {
         error: {
           code: 'VALIDATION_ERROR',
           message: 'Request validation failed.',
           requestId,
-          details: err.flatten(),
+          details: (err as ZodError).flatten(),
         },
       };
       res.status(400).json(payload);
@@ -52,7 +55,7 @@ export function createErrorHandler(logger: Logger) {
     const isProd = apiEnv.NODE_ENV === 'production';
     const payload: ApiErrorResponse = {
       error: {
-        code: 'INTERNAL_SERVER_ERROR',
+        code: 'INTERNAL_ERROR',
         message: isProd
           ? 'An unexpected error occurred.'
           : err instanceof Error

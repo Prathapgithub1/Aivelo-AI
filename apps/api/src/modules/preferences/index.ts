@@ -1,4 +1,12 @@
-// Preferences module boundary: default Indian English voice and timezone preferences.
+export {
+  createVoicesRouter,
+  getConfiguredVoicePresets,
+  MongoUserPreferencesRepository,
+  voicesRouter,
+  type CreateVoicesRouterOptions,
+  type UserPreferencesRepository,
+} from './voices.routes.js';
+
 export interface UserPreferences {
   userId: string;
   defaultVoiceId?: string;

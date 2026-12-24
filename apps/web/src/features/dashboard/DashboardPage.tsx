@@ -1,8 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  CreateProjectInput,
+  ProjectDashboardStatus,
+  ProjectDto,
+  UpdateProjectInput,
+} from '@aivelo/shared';
+import axios from 'axios';
 import {
-  Clock,
   FileText,
-  MoreVertical,
+  FolderPlus,
+  Plus,
   PlusCircle,
   Search,
   SlidersHorizontal,
@@ -10,95 +17,152 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { LoadingState } from '@/components/common/LoadingState';
 import { useSession } from '@/features/auth/hooks/useSession';
 import { InstagramSummaryCard } from '@/features/dashboard/components/InstagramSummaryCard';
-import { ProjectThumbnail } from '@/features/dashboard/components/ProjectThumbnail';
-import {
-  SAMPLE_DASHBOARD_PROJECTS,
-  type DashboardFilter,
-  type DashboardProjectCard,
-} from '@/features/dashboard/data/sampleProjects';
+import { CreateProjectModal } from '@/features/projects/components/CreateProjectModal';
+import { DeleteProjectDialog } from '@/features/projects/components/DeleteProjectDialog';
+import { ProjectCard } from '@/features/projects/components/ProjectCard';
+import { RenameProjectModal } from '@/features/projects/components/RenameProjectModal';
 import { fetchApiHealth } from '@/services/health';
+import {
+  createProject,
+  deleteProject,
+  listProjects,
+  updateProject,
+} from '@/services/projects';
 
-type SortOption = 'recent' | 'title' | 'duration';
+type FilterTab = 'ALL' | ProjectDashboardStatus;
+type SortOption = 'recent' | 'title';
 
-function getBadgeClasses(tone: DashboardProjectCard['badgeTone']): string {
-  switch (tone) {
-    case 'success':
-      return 'bg-[#0E2F26]/90 text-[#6EE7B7]';
-    case 'emerald':
-      return 'bg-[#0C352B]/90 text-[#34D399]';
-    case 'violet':
-      return 'bg-[#5144D3]/95 text-white';
-    case 'warning':
-      return 'bg-[#5A3408]/95 text-[#FCD34D]';
-    case 'neutral':
-      return 'bg-white/95 text-[#202033]';
+function extractErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    const apiMessage = (error.response?.data as { error?: { message?: string } } | undefined)?.error
+      ?.message;
+    if (apiMessage) {
+      return apiMessage;
+    }
   }
+  return fallback;
 }
 
 export function DashboardPage() {
   const { user } = useSession();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') ?? '';
 
-  const [activeFilter, setActiveFilter] = useState<DashboardFilter>('all');
+  const [activeFilter, setActiveFilter] = useState<FilterTab>('ALL');
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [sortBy, setSortBy] = useState<SortOption>('recent');
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createInitialTitle, setCreateInitialTitle] = useState('');
+  const [renameTarget, setRenameTarget] = useState<ProjectDto | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProjectDto | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
 
   const { data: health, isLoading: healthLoading, isError: healthError } = useQuery({
     queryKey: ['api-health'],
     queryFn: fetchApiHealth,
   });
 
+  const projectsQuery = useQuery({
+    queryKey: ['projects'],
+    queryFn: () => listProjects({ limit: 100 }),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (input: CreateProjectInput) => createProject(input),
+    onSuccess: async () => {
+      setMutationError(null);
+      setCreateOpen(false);
+      setCreateInitialTitle('');
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (error) => {
+      setMutationError(extractErrorMessage(error, 'Could not create project. Please try again.'));
+    },
+  });
+
+  const renameMutation = useMutation({
+    mutationFn: ({ projectId, input }: { projectId: string; input: UpdateProjectInput }) =>
+      updateProject(projectId, input),
+    onSuccess: async () => {
+      setMutationError(null);
+      setRenameTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (error) => {
+      setMutationError(extractErrorMessage(error, 'Could not rename project. Please try again.'));
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (projectId: string) => deleteProject(projectId),
+    onSuccess: async () => {
+      setMutationError(null);
+      setDeleteTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (error) => {
+      setMutationError(extractErrorMessage(error, 'Could not delete project. Please try again.'));
+    },
+  });
+
   const firstName = user?.name?.trim().split(/\s+/)[0] || 'Creator';
+  const projects = useMemo(() => projectsQuery.data?.data ?? [], [projectsQuery.data]);
 
   const counts = useMemo(() => {
-    const result = {
-      all: SAMPLE_DASHBOARD_PROJECTS.length,
-      ready: 0,
-      drafts: 0,
-      scheduled: 0,
-      published: 0,
-      needs_attention: 0,
+    const result: Record<FilterTab, number> = {
+      ALL: projects.length,
+      DRAFT: 0,
+      GENERATING: 0,
+      READY: 0,
+      SCHEDULED: 0,
+      PUBLISHED: 0,
+      NEEDS_ATTENTION: 0,
     };
-    for (const item of SAMPLE_DASHBOARD_PROJECTS) {
-      result[item.category] += 1;
+    for (const item of projects) {
+      result[item.status] += 1;
     }
     return result;
-  }, []);
+  }, [projects]);
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = SAMPLE_DASHBOARD_PROJECTS.filter((project) => {
-      if (activeFilter !== 'all' && project.category !== activeFilter) {
+    const list = projects.filter((project) => {
+      if (activeFilter !== 'ALL' && project.status !== activeFilter) {
         return false;
       }
       if (!q) {
         return true;
       }
-      return (
-        project.title.toLowerCase().includes(q) ||
-        project.subtitle.toLowerCase().includes(q) ||
-        project.badgeLabel.toLowerCase().includes(q)
-      );
+      return project.title.toLowerCase().includes(q);
     });
 
     return [...list].sort((a, b) => {
-      if (sortBy === 'title') return a.title.localeCompare(b.title);
-      if (sortBy === 'duration') return a.durationSeconds - b.durationSeconds;
-      return a.updatedOrder - b.updatedOrder;
+      if (sortBy === 'title') {
+        return a.title.localeCompare(b.title);
+      }
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
     });
-  }, [activeFilter, searchQuery, sortBy]);
+  }, [projects, activeFilter, searchQuery, sortBy]);
 
-  const filterTabs: Array<{ id: DashboardFilter; label: string; count?: number; dot?: boolean }> = [
-    { id: 'all', label: 'All' },
-    { id: 'ready', label: 'Ready', count: counts.ready },
-    { id: 'drafts', label: 'Drafts', count: counts.drafts },
-    { id: 'scheduled', label: 'Scheduled', count: counts.scheduled },
-    { id: 'published', label: 'Published', count: counts.published },
-    { id: 'needs_attention', label: 'Needs attention', count: counts.needs_attention, dot: true },
+  const filterTabs: Array<{ id: FilterTab; label: string; count?: number; dot?: boolean }> = [
+    { id: 'ALL', label: 'All' },
+    { id: 'READY', label: 'Ready', count: counts.READY },
+    { id: 'DRAFT', label: 'Drafts', count: counts.DRAFT },
+    { id: 'SCHEDULED', label: 'Scheduled', count: counts.SCHEDULED },
+    { id: 'PUBLISHED', label: 'Published', count: counts.PUBLISHED },
+    { id: 'NEEDS_ATTENTION', label: 'Needs attention', count: counts.NEEDS_ATTENTION, dot: true },
   ];
+
+  const openCreateModal = (title = '') => {
+    setMutationError(null);
+    setCreateInitialTitle(title);
+    setCreateOpen(true);
+  };
 
   return (
     <div className="space-y-8">
@@ -126,13 +190,14 @@ export function DashboardPage() {
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <Link
-                to="/create"
+              <button
+                type="button"
+                onClick={() => openCreateModal()}
                 className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-aivelo-accent px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-aivelo-accent-hover"
               >
                 <PlusCircle className="h-4 w-4" aria-hidden="true" />
                 <span>Start creating</span>
-              </Link>
+              </button>
               <Link
                 to="/create?mode=notes"
                 className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-aivelo-hairline bg-white px-4 text-sm font-medium text-aivelo-ink transition-colors hover:border-aivelo-active-border hover:bg-aivelo-bg"
@@ -173,10 +238,7 @@ export function DashboardPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-xl font-bold tracking-tight text-aivelo-ink">Your projects</h2>
             <span className="rounded-full bg-aivelo-lavender px-2 py-0.5 text-xs font-semibold text-aivelo-primary">
-              {counts.all}
-            </span>
-            <span className="rounded-full border border-aivelo-hairline bg-white px-2.5 py-0.5 text-[11px] font-medium text-aivelo-muted">
-              Preview data · API pending
+              {counts.ALL}
             </span>
           </div>
 
@@ -209,7 +271,6 @@ export function DashboardPage() {
               >
                 <option value="recent">Recently edited</option>
                 <option value="title">Title (A–Z)</option>
-                <option value="duration">Duration</option>
               </select>
             </div>
           </div>
@@ -244,9 +305,7 @@ export function DashboardPage() {
                 {typeof tab.count === 'number' ? (
                   <span
                     className={`rounded-md px-1.5 py-0.2 text-[10px] font-semibold ${
-                      active
-                        ? 'bg-white/20 text-white'
-                        : 'bg-aivelo-bg text-aivelo-muted'
+                      active ? 'bg-white/20 text-white' : 'bg-aivelo-bg text-aivelo-muted'
                     }`}
                   >
                     {tab.count}
@@ -257,8 +316,52 @@ export function DashboardPage() {
           })}
         </div>
 
-        {/* Project cards grid */}
-        {filteredProjects.length === 0 ? (
+        {/* Live project cards grid */}
+        {projectsQuery.isLoading ? (
+          <LoadingState label="Loading your projects…" />
+        ) : projectsQuery.isError ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 px-6 py-8 text-center">
+            <p className="text-sm font-semibold text-red-700">Could not load your projects.</p>
+            <p className="mt-1 text-xs text-red-600">
+              Make sure <code className="rounded bg-white/80 px-1">@aivelo/api</code> is running and
+              try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => void projectsQuery.refetch()}
+              className="mt-4 rounded-[10px] border border-red-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+            >
+              Retry
+            </button>
+          </div>
+        ) : projects.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-aivelo-active-border bg-white px-6 py-14 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-aivelo-lavender text-aivelo-primary">
+              <FolderPlus className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h3 className="mt-4 text-base font-semibold text-aivelo-ink">
+              Create your first explainer video
+            </h3>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-aivelo-muted">
+              No projects yet in your private workspace. Try starting with a topic like{' '}
+              <button
+                type="button"
+                onClick={() => openCreateModal('How Does Binary Search Work?')}
+                className="font-semibold text-aivelo-primary underline underline-offset-2 hover:text-aivelo-accent-hover"
+              >
+                “How Does Binary Search Work?”
+              </button>
+            </p>
+            <button
+              type="button"
+              onClick={() => openCreateModal()}
+              className="mt-5 inline-flex items-center gap-1.5 rounded-[10px] bg-aivelo-accent px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-aivelo-accent-hover"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Create video</span>
+            </button>
+          </div>
+        ) : filteredProjects.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-aivelo-active-border bg-white px-6 py-12 text-center">
             <p className="text-sm font-medium text-aivelo-ink">No matching projects found</p>
             <p className="mt-1 text-xs text-aivelo-muted">
@@ -267,7 +370,7 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => {
-                setActiveFilter('all');
+                setActiveFilter('ALL');
                 setSearchQuery('');
               }}
               className="mt-4 rounded-[10px] border border-aivelo-hairline bg-aivelo-bg px-3.5 py-1.5 text-xs font-semibold text-aivelo-ink hover:bg-aivelo-lavender hover:text-aivelo-primary"
@@ -278,85 +381,59 @@ export function DashboardPage() {
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {filteredProjects.map((project) => (
-              <article
+              <ProjectCard
                 key={project.id}
-                className="group overflow-hidden rounded-2xl border border-aivelo-hairline bg-white p-3 shadow-card transition-all hover:border-aivelo-active-border hover:shadow-card-hover"
-              >
-                <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-[#0F1226]">
-                  <ProjectThumbnail variant={project.thumbnail} />
-
-                  <span
-                    className={`absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold backdrop-blur-sm ${getBadgeClasses(
-                      project.badgeTone,
-                    )}`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        project.badgeTone === 'success' || project.badgeTone === 'emerald'
-                          ? 'bg-[#34D399]'
-                          : project.badgeTone === 'warning'
-                            ? 'bg-[#FBBF24]'
-                            : project.badgeTone === 'violet'
-                              ? 'bg-white'
-                              : 'bg-aivelo-primary'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    {project.badgeLabel}
-                  </span>
-
-                  <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white">
-                    {project.durationLabel}
-                  </span>
-                </div>
-
-                <div className="px-1 pb-1 pt-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-semibold text-aivelo-ink">
-                        {project.title}
-                      </h3>
-                      <p
-                        className={`mt-0.5 truncate text-xs ${
-                          project.isWarningSubtitle
-                            ? 'font-medium text-amber-700'
-                            : 'text-aivelo-muted'
-                        }`}
-                      >
-                        {project.subtitle}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`More actions for ${project.title}`}
-                      className="rounded-lg p-1 text-aivelo-muted transition-colors hover:bg-aivelo-bg hover:text-aivelo-ink"
-                    >
-                      <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  <div className="mt-3.5 flex items-center justify-between border-t border-aivelo-hairline pt-3 text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-aivelo-muted">
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      {project.metaLabel}
-                    </span>
-                    <Link
-                      to={project.actionTo}
-                      className={`font-semibold transition-colors ${
-                        project.isWarningSubtitle
-                          ? 'text-amber-700 hover:text-amber-800'
-                          : 'text-aivelo-primary hover:text-aivelo-accent-hover'
-                      }`}
-                    >
-                      {project.actionLabel}
-                    </Link>
-                  </div>
-                </div>
-              </article>
+                project={project}
+                onRename={(p) => {
+                  setMutationError(null);
+                  setRenameTarget(p);
+                }}
+                onDelete={(p) => {
+                  setMutationError(null);
+                  setDeleteTarget(p);
+                }}
+              />
             ))}
           </div>
         )}
       </section>
+
+      <CreateProjectModal
+        open={createOpen}
+        initialTitle={createInitialTitle}
+        isSubmitting={createMutation.isPending}
+        errorMessage={mutationError}
+        onClose={() => {
+          setMutationError(null);
+          setCreateOpen(false);
+          setCreateInitialTitle('');
+        }}
+        onSubmit={(input) => createMutation.mutateAsync(input).then(() => undefined)}
+      />
+
+      <RenameProjectModal
+        project={renameTarget}
+        isSubmitting={renameMutation.isPending}
+        errorMessage={mutationError}
+        onClose={() => {
+          setMutationError(null);
+          setRenameTarget(null);
+        }}
+        onSubmit={(projectId, input) =>
+          renameMutation.mutateAsync({ projectId, input }).then(() => undefined)
+        }
+      />
+
+      <DeleteProjectDialog
+        project={deleteTarget}
+        isDeleting={deleteMutation.isPending}
+        errorMessage={mutationError}
+        onClose={() => {
+          setMutationError(null);
+          setDeleteTarget(null);
+        }}
+        onConfirm={(projectId) => deleteMutation.mutateAsync(projectId).then(() => undefined)}
+      />
     </div>
   );
 }

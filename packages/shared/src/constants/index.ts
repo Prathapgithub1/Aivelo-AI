@@ -13,4 +13,61 @@ export const API_CONFIG = {
   VERSION_PREFIX: '/api/v1',
   REQUEST_ID_HEADER: 'x-request-id',
   IDEMPOTENCY_KEY_HEADER: 'idempotency-key',
+  DEFAULT_PAGE_LIMIT: 20,
+  MAX_PAGE_LIMIT: 100,
+  DEFAULT_TIMEZONE: 'Asia/Kolkata',
 } as const;
+
+export const INPUT_LIMITS = {
+  PROJECT_TITLE_MAX: 120,
+  TOPIC_MAX: 2000,
+  AUDIENCE_CONTEXT_MAX: 2000,
+  REFERENCE_NOTES_MAX: 20000,
+} as const;
+
+export interface CuratedVoicePresetDefinition {
+  id: 'voice_indian_english_male' | 'voice_indian_english_female';
+  label: string;
+  language: 'en';
+  accent: 'Indian English';
+  gender: 'male' | 'female';
+}
+
+/**
+ * Application-level voice preset IDs exposed to clients.
+ * Actual Deepgram voice/model IDs are resolved strictly server-side after auditioning.
+ */
+export const CURATED_VOICE_PRESETS: readonly CuratedVoicePresetDefinition[] = [
+  {
+    id: 'voice_indian_english_male',
+    label: 'Indian English — Male',
+    language: 'en',
+    accent: 'Indian English',
+    gender: 'male',
+  },
+  {
+    id: 'voice_indian_english_female',
+    label: 'Indian English — Female',
+    language: 'en',
+    accent: 'Indian English',
+    gender: 'female',
+  },
+] as const;
+
+export const CURATED_VOICE_PRESET_IDS = [
+  'voice_indian_english_male',
+  'voice_indian_english_female',
+] as const;
+
+export function isValidIanaTimezone(timezone: string): boolean {
+  const trimmed = timezone.trim();
+  if (!trimmed) {
+    return false;
+  }
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: trimmed });
+    return true;
+  } catch {
+    return false;
+  }
+}

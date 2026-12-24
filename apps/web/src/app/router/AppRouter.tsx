@@ -5,6 +5,8 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { SignInPage } from '@/features/auth/pages/SignInPage';
 import { FeaturePlaceholder } from '@/features/common/FeaturePlaceholder';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { ProjectsPage } from '@/features/projects/pages/ProjectsPage';
+import { SettingsPage } from '@/features/settings/pages/SettingsPage';
 
 export function AppRouter() {
   return (
@@ -23,15 +25,7 @@ export function AppRouter() {
               />
             }
           />
-          <Route
-            path="/projects"
-            element={
-              <FeaturePlaceholder
-                title="Projects"
-                description="Manage your educational video projects."
-              />
-            }
-          />
+          <Route path="/projects" element={<ProjectsPage />} />
           <Route
             path="/projects/:projectId/notes"
             element={
@@ -88,15 +82,7 @@ export function AppRouter() {
               />
             }
           />
-          <Route
-            path="/settings"
-            element={
-              <FeaturePlaceholder
-                title="Settings"
-                description="Manage default Indian English voice preset, timezone, and account preferences."
-              />
-            }
-          />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
