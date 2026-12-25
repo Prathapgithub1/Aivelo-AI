@@ -112,6 +112,38 @@ describe('App authentication, Creative Studio dashboard & Projects CRUD', () => 
         gender: 'female',
         previewAvailable: false,
       },
+      {
+        id: 'voice_hindi_male',
+        label: 'Hindi — Male',
+        language: 'hi',
+        accent: 'Hindi (India)',
+        gender: 'male',
+        previewAvailable: false,
+      },
+      {
+        id: 'voice_hindi_female',
+        label: 'Hindi — Female',
+        language: 'hi',
+        accent: 'Hindi (India)',
+        gender: 'female',
+        previewAvailable: false,
+      },
+      {
+        id: 'voice_telugu_male',
+        label: 'Telugu — Male',
+        language: 'te',
+        accent: 'Telugu (India)',
+        gender: 'male',
+        previewAvailable: false,
+      },
+      {
+        id: 'voice_telugu_female',
+        label: 'Telugu — Female',
+        language: 'te',
+        accent: 'Telugu (India)',
+        gender: 'female',
+        previewAvailable: false,
+      },
     ]);
   });
 
@@ -251,7 +283,7 @@ describe('App authentication, Creative Studio dashboard & Projects CRUD', () => 
     });
   });
 
-  it('renders Settings page and saves updated voice & timezone preferences', async () => {
+  it('renders Settings page with English/Hindi/Telugu tabs, error recovery, and saves preferences', async () => {
     window.history.pushState({}, '', '/settings');
     mockUseSession.mockReturnValue(authenticatedSession);
     mockUpdateMyPreferences.mockResolvedValue({
@@ -259,7 +291,7 @@ describe('App authentication, Creative Studio dashboard & Projects CRUD', () => 
       email: 'creator@example.com',
       name: 'Creator User',
       preferences: {
-        defaultVoicePresetId: 'voice_indian_english_female',
+        defaultVoicePresetId: 'voice_telugu_female',
         timezone: 'Europe/London',
       },
     });
@@ -269,7 +301,13 @@ describe('App authentication, Creative Studio dashboard & Projects CRUD', () => 
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeDefined();
     expect(await screen.findByText('Indian English — Female')).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: /Indian English — Female/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Hindi' }));
+    expect(screen.getByText('Hindi — Male')).toBeDefined();
+    expect(screen.getByText('Hindi — Female')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Telugu' }));
+    expect(screen.getByText('Telugu — Male')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /Telugu — Female/i }));
     fireEvent.change(screen.getByLabelText(/Default timezone/i), {
       target: { value: 'Europe/London' },
     });
@@ -277,11 +315,25 @@ describe('App authentication, Creative Studio dashboard & Projects CRUD', () => 
 
     await waitFor(() => {
       expect(mockUpdateMyPreferences).toHaveBeenCalledWith({
-        defaultVoicePresetId: 'voice_indian_english_female',
+        defaultVoicePresetId: 'voice_telugu_female',
         timezone: 'Europe/London',
       });
     });
     expect(await screen.findByText(/Preferences saved/i)).toBeDefined();
+  });
+
+  it('blocks saving on Settings page and shows Retry when preferences fail to load', async () => {
+    window.history.pushState({}, '', '/settings');
+    mockUseSession.mockReturnValue(authenticatedSession);
+    mockFetchCurrentUser.mockRejectedValue(new Error('API offline'));
+
+    render(<App />);
+
+    expect(
+      await screen.findByText(/Could not load your settings/i, {}, { timeout: 3000 }),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Save preferences/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Retry/i })).toBeDefined();
   });
 
   it('redirects authenticated users away from /sign-in to dashboard', async () => {

@@ -1,5 +1,5 @@
-// Brainstorming module boundary: Gemini ideation orchestration and validation.
-export interface BrainstormingInput {
-  projectId: string;
-  topic: string;
-}
+export {
+  brainstormingRouter,
+  createBrainstormingRouter,
+  type CreateBrainstormingRouterOptions,
+} from './brainstorming.routes.js';

@@ -18,12 +18,37 @@ const PROJECTS_JSON_SCHEMA = {
     latestVideoVersionId: { bsonType: ['objectId', 'null'] },
     latestSuccessfulVideoVersionId: { bsonType: ['objectId', 'null'] },
     activeGenerationJobId: { bsonType: ['objectId', 'null'] },
+    ideaDraft: {
+      bsonType: ['object', 'null'],
+      properties: {
+        topic: { bsonType: 'string', maxLength: 2000 },
+        audienceContext: { bsonType: 'string', maxLength: 2000 },
+        referenceNotes: { bsonType: 'string', maxLength: 20000 },
+        voicePresetId: { bsonType: ['string', 'null'] },
+        revision: { bsonType: 'int', minimum: 1 },
+        updatedAt: { bsonType: 'date' },
+      },
+    },
     createdAt: { bsonType: 'date' },
     updatedAt: { bsonType: 'date' },
     deletedAt: { bsonType: ['date', 'null'] },
     schemaVersion: { bsonType: 'int', minimum: 1 },
   },
 };
+
+function isPrivilegeError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const err = error as { code?: unknown; codeName?: unknown; message?: unknown };
+  if (err.code === 13 || err.code === 8000) {
+    return true;
+  }
+  if (err.codeName === 'Unauthorized') {
+    return true;
+  }
+  return typeof err.message === 'string' && /not allowed to do action \[collMod\]/i.test(err.message);
+}
 
 /**
  * Idempotently creates the `projects` collection validator (when missing)
@@ -41,6 +66,24 @@ export async function ensureProjectsCollection(
       validationAction: 'error',
     });
     logger.info({ collection: PROJECTS_COLLECTION }, 'Created projects collection with validator.');
+  } else {
+    try {
+      await db.command({
+        collMod: PROJECTS_COLLECTION,
+        validator: { $jsonSchema: PROJECTS_JSON_SCHEMA },
+        validationLevel: 'strict',
+        validationAction: 'error',
+      });
+      logger.info({ collection: PROJECTS_COLLECTION }, 'Updated projects collection validator via collMod.');
+    } catch (error) {
+      if (!isPrivilegeError(error)) {
+        throw error;
+      }
+      logger.warn(
+        { collection: PROJECTS_COLLECTION },
+        'Skipping collMod validator update because the database user lacks collMod privilege; run collMod with an admin user to apply schema updates.',
+      );
+    }
   }
 
   const collection = db.collection(PROJECTS_COLLECTION);

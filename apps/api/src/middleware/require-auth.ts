@@ -23,6 +23,7 @@ export interface AuthenticatedSessionInfo {
 }
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       authUser?: AuthenticatedUser;

@@ -1,7 +1,9 @@
-// Conversations module boundary: conversation metadata, messages, and revision history.
-export interface ConversationSummary {
-  id: string;
-  projectId: string;
-  ownerId: string;
-  createdAt: string;
-}
+export {
+  CONVERSATIONS_COLLECTION,
+  CONVERSATION_MESSAGES_COLLECTION,
+  MongoConversationsRepository,
+  ensureConversationsIndexes,
+  type ConversationDocument,
+  type ConversationMessageDocument,
+  type ConversationsRepository,
+} from './conversations.repository.js';

@@ -95,3 +95,157 @@ export const updatePreferencesSchema = z
 export const voicePresetParamsSchema = z.object({
   presetId: z.string().trim().min(1, 'Voice preset ID is required.'),
 });
+
+export const ideaDraftContentSchema = z
+  .object({
+    topic: z
+      .string()
+      .max(INPUT_LIMITS.TOPIC_MAX, `Topic must be ${INPUT_LIMITS.TOPIC_MAX} characters or fewer.`),
+    audienceContext: z
+      .string()
+      .max(
+        INPUT_LIMITS.AUDIENCE_CONTEXT_MAX,
+        `Audience context must be ${INPUT_LIMITS.AUDIENCE_CONTEXT_MAX} characters or fewer.`,
+      ),
+    referenceNotes: z
+      .string()
+      .max(
+        INPUT_LIMITS.REFERENCE_NOTES_MAX,
+        `Reference notes must be ${INPUT_LIMITS.REFERENCE_NOTES_MAX} characters or fewer.`,
+      ),
+    voicePresetId: voicePresetIdSchema.nullable(),
+  })
+  .strict();
+
+export const saveIdeaDraftSchema = ideaDraftContentSchema
+  .extend({
+    expectedRevision: z.number().int().min(0),
+  })
+  .strict();
+
+export const brainstormRequestSchema = z
+  .object({
+    interest: z
+      .string()
+      .trim()
+      .min(1, 'Describe a topic or area of interest to brainstorm.')
+      .max(
+        INPUT_LIMITS.TOPIC_MAX,
+        `Interest must be ${INPUT_LIMITS.TOPIC_MAX} characters or fewer.`,
+      ),
+    audienceContext: z
+      .string()
+      .trim()
+      .max(
+        INPUT_LIMITS.AUDIENCE_CONTEXT_MAX,
+        `Audience context must be ${INPUT_LIMITS.AUDIENCE_CONTEXT_MAX} characters or fewer.`,
+      )
+      .optional(),
+  })
+  .strict();
+
+export const brainstormSuggestionSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    angle: z.string().trim().min(1).max(400),
+    takeaway: z.string().trim().min(1).max(400),
+  })
+  .strict();
+
+export const brainstormSuggestionsPayloadSchema = z
+  .object({
+    suggestions: z.array(brainstormSuggestionSchema).min(3).max(5),
+  })
+  .strict();
+
+export const operationIdParamsSchema = z.object({
+  operationId: z.string().trim().min(1, 'Operation ID is required.'),
+});
+
+export const visualPatternSchema = z.enum([
+  'TITLE_HOOK',
+  'LABELED_DIAGRAM',
+  'PROCESS_FLOW',
+  'COMPARISON',
+  'TIMELINE',
+  'CHART',
+  'STEP_SEQUENCE',
+  'TAKEAWAY',
+]);
+
+export const storyboardSceneVisualSchema = z
+  .object({
+    pattern: visualPatternSchema,
+    description: z.string().trim().min(1).max(500),
+    parameters: z
+      .record(z.union([z.string(), z.number(), z.boolean()]))
+      .default({}),
+  })
+  .strict();
+
+export const storyboardSceneSchema = z
+  .object({
+    sceneId: z.string().trim().min(1).max(40),
+    order: z.number().int().min(1).max(20),
+    heading: z.string().trim().min(1).max(120),
+    narration: z.string().trim().min(1).max(1200),
+    estimatedDurationSeconds: z.number().int().min(3).max(30),
+    visual: storyboardSceneVisualSchema,
+    animationCues: z.array(z.string().trim().min(1).max(200)).max(6).default([]),
+  })
+  .strict();
+
+export const storyboardContentSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    learningObjective: z.string().trim().min(1).max(400),
+    scenes: z.array(storyboardSceneSchema).min(4).max(12),
+  })
+  .strict();
+
+export const storyboardRevisionContentSchema = storyboardContentSchema
+  .extend({
+    changeSummary: z.string().trim().min(1).max(300),
+  })
+  .strict();
+
+export const createStoryboardRequestSchema = z
+  .object({
+    topic: z
+      .string()
+      .trim()
+      .min(1, 'Video topic is required to create a storyboard.')
+      .max(INPUT_LIMITS.TOPIC_MAX),
+    audienceContext: z.string().trim().max(INPUT_LIMITS.AUDIENCE_CONTEXT_MAX).optional(),
+    referenceNotes: z.string().trim().max(INPUT_LIMITS.REFERENCE_NOTES_MAX).optional(),
+    voicePresetId: voicePresetIdSchema,
+  })
+  .strict();
+
+export const updateStoryboardDraftSchema = z
+  .object({
+    expectedRevision: z.number().int().min(1),
+    title: z.string().trim().min(1).max(120).optional(),
+    learningObjective: z.string().trim().min(1).max(400).optional(),
+    scenes: z.array(storyboardSceneSchema).min(4).max(12).optional(),
+  })
+  .strict();
+
+export const reviseStoryboardRequestSchema = z
+  .object({
+    request: z.string().trim().min(1, 'Describe what you would like to improve.').max(2000),
+    sceneId: z.string().trim().min(1).max(40).optional(),
+  })
+  .strict();
+
+export const approveStoryboardRequestSchema = z
+  .object({
+    approved: z.literal(true),
+    expectedRevision: z.number().int().min(1),
+  })
+  .strict();
+
+export const storyboardVersionParamsSchema = z.object({
+  projectId: z.string().trim().min(1, 'Project ID is required.'),
+  versionId: z.string().trim().min(1, 'Storyboard version ID is required.'),
+});

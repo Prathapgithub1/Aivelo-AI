@@ -9,12 +9,21 @@ import {
   Loader2,
   LogOut,
   Mic,
+  Play,
+  Square,
   User,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LoadingState } from '@/components/common/LoadingState';
 import { useSession } from '@/features/auth/hooks/useSession';
+import { useVoicePreview } from '@/features/idea/hooks/useVoicePreview';
 import { fetchCurrentUser, listVoicePresets, updateMyPreferences } from '@/services/me';
+
+const NARRATOR_LANGUAGES: ReadonlyArray<{ code: 'en' | 'hi' | 'te'; label: string }> = [
+  { code: 'en', label: 'English' },
+  { code: 'hi', label: 'Hindi' },
+  { code: 'te', label: 'Telugu' },
+];
 
 const COMMON_TIMEZONES = [
   'Asia/Kolkata',
@@ -52,23 +61,43 @@ export function SettingsPage() {
   });
 
   const [selectedVoice, setSelectedVoice] = useState<VoicePresetId | null>(null);
+  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'hi' | 'te'>('en');
   const [timezone, setTimezone] = useState<string>(API_CONFIG.DEFAULT_TIMEZONE);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(
     null,
   );
+  const hasHydratedRef = useRef(false);
+  const isDirtyRef = useRef(false);
+  const {
+    playingPresetId,
+    loadingPresetId,
+    sampleNotice,
+    setSampleNotice,
+    toggleSample,
+    stopPreview,
+  } = useVoicePreview();
 
   useEffect(() => {
-    if (meQuery.data) {
-      setSelectedVoice(
-        (meQuery.data.preferences.defaultVoicePresetId as VoicePresetId | null) ?? null,
-      );
-      setTimezone(meQuery.data.preferences.timezone || API_CONFIG.DEFAULT_TIMEZONE);
+    if (!meQuery.data || isDirtyRef.current) {
+      return;
     }
-  }, [meQuery.data]);
+    const savedVoice =
+      (meQuery.data.preferences.defaultVoicePresetId as VoicePresetId | null) ?? null;
+    setSelectedVoice(savedVoice);
+    setTimezone(meQuery.data.preferences.timezone || API_CONFIG.DEFAULT_TIMEZONE);
+    if (!hasHydratedRef.current && voicesQuery.data) {
+      const matched = voicesQuery.data.find((p) => p.id === savedVoice);
+      if (matched) {
+        setSelectedLanguage(matched.language);
+      }
+      hasHydratedRef.current = true;
+    }
+  }, [meQuery.data, voicesQuery.data]);
 
   const saveMutation = useMutation({
     mutationFn: (input: UpdatePreferencesInput) => updateMyPreferences(input),
     onSuccess: async (updatedUser) => {
+      isDirtyRef.current = false;
       queryClient.setQueryData(['me'], updatedUser);
       setFeedback({
         kind: 'success',
@@ -103,12 +132,36 @@ export function SettingsPage() {
     return <LoadingState label="Loading settings…" />;
   }
 
+  if (meQuery.isError || voicesQuery.isError || !meQuery.data || !voicesQuery.data) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
+        <p className="text-sm font-semibold text-red-700">Could not load your settings.</p>
+        <p className="mt-1 text-xs text-red-600">
+          Saving is paused until your latest account preferences and voice presets load.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            void meQuery.refetch();
+            void voicesQuery.refetch();
+          }}
+          className="mt-4 rounded-[10px] border border-red-200 bg-white px-4 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  const visibleVoices = voicesQuery.data.filter((p) => p.language === selectedLanguage);
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-aivelo-ink">Settings</h1>
         <p className="mt-1 text-sm text-aivelo-muted">
-          Manage your default Indian English voice preset, timezone, and account session.
+          Manage your default English, Hindi, or Telugu narrator voice, timezone, and account
+          session.
         </p>
       </div>
 
@@ -150,54 +203,130 @@ export function SettingsPage() {
         className="space-y-6 rounded-2xl border border-aivelo-hairline bg-white p-6 shadow-card"
       >
         <div className="space-y-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-aivelo-lavender text-aivelo-primary">
-              <Mic className="h-4 w-4" aria-hidden="true" />
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-aivelo-lavender text-aivelo-primary">
+                <Mic className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-aivelo-ink">Default narration voice</h2>
+                <p className="text-xs text-aivelo-muted">
+                  Applied to new projects only. Existing projects keep their selected voice.
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-sm font-semibold text-aivelo-ink">Default narration voice</h2>
-              <p className="text-xs text-aivelo-muted">
-                Applied to new projects only. Existing projects keep their selected voice.
-              </p>
+
+            <div
+              role="tablist"
+              aria-label="Narrator language"
+              className="inline-flex rounded-xl border border-aivelo-hairline bg-white p-1"
+            >
+              {NARRATOR_LANGUAGES.map((lang) => {
+                const active = selectedLanguage === lang.code;
+                return (
+                  <button
+                    key={lang.code}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      if (lang.code !== selectedLanguage) {
+                        stopPreview();
+                      }
+                      setSelectedLanguage(lang.code);
+                      setSampleNotice(null);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-aivelo-accent text-white shadow-sm'
+                        : 'text-aivelo-muted hover:bg-[#F5F4FF] hover:text-aivelo-ink'
+                    }`}
+                  >
+                    {lang.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            {(voicesQuery.data ?? []).map((preset) => {
+            {visibleVoices.map((preset) => {
               const selected = selectedVoice === preset.id;
               return (
-                <button
+                <div
                   key={preset.id}
-                  type="button"
-                  onClick={() => setSelectedVoice(selected ? null : preset.id)}
-                  aria-pressed={selected}
                   className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
                     selected
                       ? 'border-aivelo-accent bg-aivelo-lavender/45 ring-2 ring-aivelo-accent/15'
                       : 'border-aivelo-hairline bg-white hover:border-aivelo-active-border hover:bg-aivelo-bg/50'
                   }`}
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-aivelo-ink">{preset.label}</span>
-                    {selected ? (
-                      <CheckCircle2
-                        className="h-4 w-4 shrink-0 text-aivelo-primary"
-                        aria-hidden="true"
-                      />
-                    ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      isDirtyRef.current = true;
+                      setFeedback(null);
+                      setSelectedVoice(selected ? null : preset.id);
+                    }}
+                    aria-pressed={selected}
+                    className="w-full text-left"
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-aivelo-ink">{preset.label}</span>
+                      {selected ? (
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0 text-aivelo-primary"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                    </div>
+                    <div className="mt-1 text-xs text-aivelo-muted">
+                      {preset.language === 'hi'
+                        ? 'Hindi'
+                        : preset.language === 'te'
+                          ? 'Telugu'
+                          : 'English'}{' '}
+                      · {preset.accent}
+                    </div>
+                  </button>
+                  <div className="mt-3 flex w-full items-center justify-between gap-2">
+                    <span className="rounded-full bg-aivelo-bg px-2.5 py-0.5 text-[11px] font-medium text-aivelo-muted">
+                      {preset.previewAvailable
+                        ? 'Voice configured'
+                        : 'Preview unavailable'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleSample(preset.id, preset.previewAvailable)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-aivelo-hairline bg-white px-2.5 py-1 text-[11px] font-semibold text-aivelo-ink hover:bg-aivelo-bg"
+                    >
+                      {loadingPresetId === preset.id ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                          Loading…
+                        </>
+                      ) : playingPresetId === preset.id ? (
+                        <>
+                          <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                          Stop
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                          Preview
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <div className="mt-1 text-xs text-aivelo-muted">
-                    English · {preset.accent}
-                  </div>
-                  <span className="mt-2.5 rounded-full bg-aivelo-bg px-2.5 py-0.5 text-[11px] font-medium text-aivelo-muted">
-                    {preset.previewAvailable
-                      ? 'Voice configured'
-                      : 'Preview sample pending audition'}
-                  </span>
-                </button>
+                </div>
               );
             })}
           </div>
+          {sampleNotice ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {sampleNotice}
+            </p>
+          ) : null}
         </div>
 
         <div className="space-y-3 border-t border-aivelo-hairline pt-6">
@@ -217,7 +346,11 @@ export function SettingsPage() {
             <select
               aria-label="Default timezone"
               value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
+              onChange={(e) => {
+                isDirtyRef.current = true;
+                setFeedback(null);
+                setTimezone(e.target.value);
+              }}
               className="flex-1 rounded-[10px] border border-aivelo-hairline bg-white px-3.5 py-2.5 text-sm text-aivelo-ink focus:border-aivelo-accent focus:outline-none focus:ring-2 focus:ring-aivelo-accent/20"
             >
               {timezoneOptions.map((tz) => (
@@ -229,7 +362,11 @@ export function SettingsPage() {
 
             <button
               type="button"
-              onClick={() => setTimezone(getBrowserTimezone())}
+              onClick={() => {
+                isDirtyRef.current = true;
+                setFeedback(null);
+                setTimezone(getBrowserTimezone());
+              }}
               className="rounded-[10px] border border-aivelo-hairline bg-white px-3.5 py-2.5 text-xs font-semibold text-aivelo-ink hover:bg-aivelo-bg"
             >
               Use browser timezone

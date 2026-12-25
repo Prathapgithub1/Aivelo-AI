@@ -11,10 +11,11 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AiveloLogo } from '@/components/ui/AiveloLogo';
 import { useSession } from '@/features/auth/hooks/useSession';
 
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { to: '/projects', label: 'My Projects', icon: FolderKanban },
   { to: '/scheduled', label: 'Scheduled', icon: CalendarClock },
   { to: '/instagram', label: 'Published', icon: Globe },
+  { to: '/create', label: 'Create Video', icon: Sparkles },
 ] as const;
 
 function getInitials(name?: string | null, email?: string | null): string {
@@ -37,6 +39,10 @@ function getInitials(name?: string | null, email?: string | null): string {
 export function AppLayout() {
   const { user, signOut, isSigningOut } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isIdeaScreen =
+    location.pathname === '/create' ||
+    /^\/projects\/[^/]+\/(notes|storyboard)$/.test(location.pathname);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [headerSearch, setHeaderSearch] = useState('');
@@ -210,12 +216,28 @@ export function AppLayout() {
                 <Menu className="h-4 w-4" />
               </button>
               <div className="min-w-0">
-                <div className="truncate text-sm font-semibold text-aivelo-ink sm:text-[15px]">
-                  Your Creative Studio
-                </div>
-                <div className="hidden truncate text-xs text-aivelo-muted sm:block">
-                  Turn your ideas into engaging educational videos.
-                </div>
+                {isIdeaScreen ? (
+                  <div className="flex items-center gap-2 truncate text-xs text-aivelo-muted">
+                    <span>Studio</span>
+                    <span aria-hidden="true">/</span>
+                    <span className="font-semibold text-aivelo-ink">Create Video</span>
+                    <span className="hidden sm:inline" aria-hidden="true">
+                      •
+                    </span>
+                    <span className="hidden truncate sm:inline">
+                      Transform prompts &amp; scripts into ready-to-publish reels
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="truncate text-sm font-semibold text-aivelo-ink sm:text-[15px]">
+                      Your Creative Studio
+                    </div>
+                    <div className="hidden truncate text-xs text-aivelo-muted sm:block">
+                      Turn your ideas into engaging educational videos.
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 

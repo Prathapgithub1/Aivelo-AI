@@ -26,6 +26,10 @@ const apiEnvSchema = z.object({
   DEEPGRAM_STT_MODEL: z.string().optional(),
   DEEPGRAM_VOICE_ID_INDIAN_MALE: z.string().optional(),
   DEEPGRAM_VOICE_ID_INDIAN_FEMALE: z.string().optional(),
+  DEEPGRAM_VOICE_ID_HINDI_MALE: z.string().optional(),
+  DEEPGRAM_VOICE_ID_HINDI_FEMALE: z.string().optional(),
+  DEEPGRAM_VOICE_ID_TELUGU_MALE: z.string().optional(),
+  DEEPGRAM_VOICE_ID_TELUGU_FEMALE: z.string().optional(),
   AWS_REGION: z.string().optional(),
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
@@ -35,7 +39,11 @@ const apiEnvSchema = z.object({
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 export function loadApiEnv(raw: NodeJS.ProcessEnv = process.env): ApiEnv {
-  return apiEnvSchema.parse(raw);
+  return apiEnvSchema.parse({
+    ...raw,
+    // Support existing mixed-case Deepgram_API_KEY in .env without modifying the user's file.
+    DEEPGRAM_API_KEY: raw.DEEPGRAM_API_KEY?.trim() || raw.Deepgram_API_KEY?.trim() || undefined,
+  });
 }
 
 export function parseWebOrigins(raw: string = apiEnv.WEB_ORIGIN): string[] {

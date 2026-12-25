@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
+import { AlertCircle, ArrowRight, Clock, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { authClient } from '@/features/auth/services/auth-client';
+import { webEnv } from '@/lib/env';
 
 const signInSchema = z.object({
   email: z
@@ -21,6 +22,15 @@ interface LocationState {
   from?: {
     pathname?: string;
   };
+  reason?: 'idle_timeout';
+}
+
+function formatIdleDuration(seconds: number): string {
+  if (seconds >= 60 && seconds % 60 === 0) {
+    const minutes = seconds / 60;
+    return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  }
+  return `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
 }
 
 function getSafeAuthErrorMessage(status: number | undefined, code: string | undefined): string {
@@ -51,10 +61,15 @@ export function SignInForm() {
     },
   });
 
+  const locationState = location.state as LocationState | null;
+  const idleTimeoutNotice =
+    !authError && locationState?.reason === 'idle_timeout'
+      ? `You were signed out after ${formatIdleDuration(webEnv.PARCEL_IDLE_TIMEOUT_SECONDS)} of inactivity. Please sign in again.`
+      : null;
+
   const redirectTo =
-    (location.state as LocationState | null)?.from?.pathname &&
-    (location.state as LocationState | null)?.from?.pathname !== '/sign-in'
-      ? (location.state as LocationState).from!.pathname!
+    locationState?.from?.pathname && locationState.from.pathname !== '/sign-in'
+      ? locationState.from.pathname
       : '/';
 
   const onSubmit = async (values: SignInFormValues) => {
@@ -86,6 +101,14 @@ export function SignInForm() {
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
           <span>{authError}</span>
+        </div>
+      ) : idleTimeoutNotice ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800"
+        >
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <span>{idleTimeoutNotice}</span>
         </div>
       ) : null}
 

@@ -3,12 +3,14 @@ import {
   createProjectSchema,
   listProjectsQuerySchema,
   projectIdParamsSchema,
+  saveIdeaDraftSchema,
   updateProjectSchema,
   type CreateProjectInput,
   type DeleteProjectResponse,
   type ListProjectsQuery,
   type ProjectListResponse,
   type ProjectResponse,
+  type SaveIdeaDraftInput,
   type UpdateProjectInput,
 } from '@aivelo/shared';
 import { getDatabase } from '../../config/database.js';
@@ -19,6 +21,7 @@ import {
   type RequireAuthOptions,
 } from '../../middleware/require-auth.js';
 import { validateBody, validateParams, validateQuery } from '../../middleware/validate.js';
+import { sendData } from '../../utils/api-response.js';
 import { MongoProjectsRepository, type ProjectsRepository } from './projects.repository.js';
 
 export interface CreateProjectsRouterOptions extends RequireAuthOptions {
@@ -181,6 +184,70 @@ export function createProjectsRouter(options: CreateProjectsRouterOptions = {}):
 
         // 202 Accepted per OpenAPI spec: access revoked immediately; async media cleanup follows in later phases.
         res.status(202).json(payload);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get(
+    '/projects/:projectId/idea-draft',
+    validateParams(projectIdParamsSchema),
+    async (req, res, next) => {
+      try {
+        const user = getAuthenticatedUser(req);
+        const { projectId } = req.params as { projectId: string };
+        const draft = await getRepository().getIdeaDraft({
+          ownerId: user.id,
+          projectId,
+        });
+
+        if (!draft) {
+          next(new AppError(404, 'RESOURCE_NOT_FOUND', 'Project not found.'));
+          return;
+        }
+
+        sendData(res, 200, draft);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.put(
+    '/projects/:projectId/idea-draft',
+    validateParams(projectIdParamsSchema),
+    validateBody(saveIdeaDraftSchema),
+    async (req, res, next) => {
+      try {
+        const user = getAuthenticatedUser(req);
+        const { projectId } = req.params as { projectId: string };
+        const body = req.body as SaveIdeaDraftInput;
+
+        const result = await getRepository().saveIdeaDraft({
+          ownerId: user.id,
+          projectId,
+          input: body,
+        });
+
+        if (result.kind === 'not_found') {
+          next(new AppError(404, 'RESOURCE_NOT_FOUND', 'Project not found.'));
+          return;
+        }
+
+        if (result.kind === 'conflict') {
+          next(
+            new AppError(
+              409,
+              'CONFLICT',
+              'A newer version of this draft exists. Reload or overwrite to continue.',
+              { latestDraft: result.latestDraft },
+            ),
+          );
+          return;
+        }
+
+        sendData(res, 200, result.draft);
       } catch (error) {
         next(error);
       }

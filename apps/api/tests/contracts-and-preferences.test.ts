@@ -315,6 +315,38 @@ describe('Feature 06 — Preferences & Voice Presets API', () => {
           gender: 'female',
           previewAvailable: false,
         },
+        {
+          id: 'voice_hindi_male',
+          label: 'Hindi — Male',
+          language: 'hi',
+          accent: 'Hindi (India)',
+          gender: 'male',
+          previewAvailable: false,
+        },
+        {
+          id: 'voice_hindi_female',
+          label: 'Hindi — Female',
+          language: 'hi',
+          accent: 'Hindi (India)',
+          gender: 'female',
+          previewAvailable: false,
+        },
+        {
+          id: 'voice_telugu_male',
+          label: 'Telugu — Male',
+          language: 'te',
+          accent: 'Telugu (India)',
+          gender: 'male',
+          previewAvailable: false,
+        },
+        {
+          id: 'voice_telugu_female',
+          label: 'Telugu — Female',
+          language: 'te',
+          accent: 'Telugu (India)',
+          gender: 'female',
+          previewAvailable: false,
+        },
       ],
     });
   });
@@ -363,7 +395,7 @@ describe('Feature 06 — Preferences & Voice Presets API', () => {
     expect(badTz.body.error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('lists only the two curated Indian English presets and returns 404 when preview unconfigured', async () => {
+  it('lists all six curated English, Hindi, and Telugu presets and returns 404 when preview unconfigured', async () => {
     const { agent } = await seedAndSignIn(auth, app, {
       email: 'creator@example.com',
       name: 'Creator',
@@ -372,13 +404,17 @@ describe('Feature 06 — Preferences & Voice Presets API', () => {
 
     const listRes = await agent.get('/api/v1/voice-presets');
     expect(listRes.status).toBe(200);
-    expect(listRes.body.data).toHaveLength(2);
+    expect(listRes.body.data).toHaveLength(6);
     expect(listRes.body.data.map((p: { id: string }) => p.id)).toEqual([
       'voice_indian_english_male',
       'voice_indian_english_female',
+      'voice_hindi_male',
+      'voice_hindi_female',
+      'voice_telugu_male',
+      'voice_telugu_female',
     ]);
     // Must not leak raw provider/model IDs
-    expect(JSON.stringify(listRes.body)).not.toMatch(/deepgram|aura|modelId/i);
+    expect(JSON.stringify(listRes.body)).not.toMatch(/deepgram|aura|flux-|modelId/i);
 
     const previewRes = await agent.get('/api/v1/voice-presets/voice_indian_english_male/preview');
     expect(previewRes.status).toBe(404);

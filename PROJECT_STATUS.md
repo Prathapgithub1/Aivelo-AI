@@ -1,6 +1,6 @@
 # Aivelo — Project Status
 
-> **Last updated:** 2026-12-24  
+> **Last updated:** 2026-12-25  
 > **Release target:** Internal V1 (Founder & approved team members only)  
 > **Core flow:** `Idea → Storyboard → Video → Publish / Schedule`
 
@@ -15,11 +15,11 @@
 | **03** | Authentication & Access Control (Better Auth) | Phase 1 | ✅ Done |
 | **04** | Brand Identity, Sign-In UI & Creative Studio Dashboard | Phase 1 | ✅ Done *(UI)* |
 | **05** | Shared Contracts, API Envelopes & Env Cleanup | Phase 1 | ✅ Done *(env key note)* |
-| **06** | User Preferences & Voice Presets | Phase 1 | ✅ Done *(audition pending)* |
+| **06** | User Preferences & Voice Presets | Phase 1 | ✅ Done |
 | **07** | Projects CRUD & Live Dashboard Integration | Phase 1 | ✅ Done |
-| **08** | Gemini Brainstorming & Idea Screen | Phase 1 | ⬜ **Next** |
-| **09** | Storyboard Editor, Versioning & Approval | Phase 1 | ⬜ Pending |
-| **10** | Durable Background Jobs & Worker System | Phase 1 | ⬜ Pending |
+| **08** | Gemini Brainstorming & Idea Screen | Phase 1 | ✅ Done |
+| **09** | Storyboard Editor, Versioning & Approval | Phase 1 | ✅ Done |
+| **10** | Durable Background Jobs & Worker System | Phase 1 | ⬜ **Next** |
 | **11** | Deepgram TTS Narration, STT Timing & Captions | Phase 1 | ⬜ Pending |
 | **12** | Remotion Video Renderer & Output Validation | Phase 1 | ⬜ Pending |
 | **13** | Private AWS S3 Storage, Video Preview & Download | Phase 1 | ⬜ Pending |
@@ -29,7 +29,7 @@
 | **17** | Post Scheduling, Atomic Cancel/Claim & UI | Phase 2 | ⬜ Pending |
 | **18** | Internal V1 Verification & Release Sign-Off | Phase 3 | ⬜ Pending |
 
-**Progress:** `7 / 18` features completed (`39%`)
+**Progress:** `9 / 18` features completed (`50%`)
 
 ---
 
@@ -76,11 +76,11 @@
 - [x] Added optional `DEEPGRAM_TTS_MODEL`, `DEEPGRAM_STT_MODEL`, `DEEPGRAM_VOICE_ID_INDIAN_MALE`, `DEEPGRAM_VOICE_ID_INDIAN_FEMALE` to `env.ts` & `apps/api/.env.example`
 - [ ] *Manual:* Rename `Deepgram_API_KEY` → `DEEPGRAM_API_KEY` in `.env` and confirm whether `ELEVENLABS_*` keys should be removed; smoke-test Gemini key/model
 
-### Feature 06 — User Preferences & Voice Presets `✅ Done (audition pending)`
+### Feature 06 — User Preferences & Voice Presets `✅ Done`
 - [x] Implemented `PATCH /api/v1/me/preferences` ([me.route.ts](apps/api/src/routes/me.route.ts)) validating curated preset IDs & IANA timezones (`Asia/Kolkata` fallback), persisting directly on Better Auth's `user` collection
-- [x] Implemented `GET /api/v1/voice-presets` & `GET /api/v1/voice-presets/:presetId/preview` ([voices.routes.ts](apps/api/src/modules/preferences/voices.routes.ts)) returning only the 2 Indian English presets with zero provider ID leakage
+- [x] Implemented `GET /api/v1/voice-presets` & `GET /api/v1/voice-presets/:presetId/preview` ([voices.routes.ts](apps/api/src/modules/preferences/voices.routes.ts)) returning only the 2 Indian English presets with zero provider ID leakage and streaming real MP3 audio via Deepgram Flux TTS (`flux-naveen-en` / `flux-meena-en`) with in-memory TTL caching and `Cross-Origin-Resource-Policy: cross-origin`
 - [x] Built Settings page (`/settings`) in [SettingsPage.tsx](apps/web/src/features/settings/pages/SettingsPage.tsx) with account summary, voice cards, timezone picker + browser helper, save feedback, Instagram Phase 2 card, and sign out
-- [ ] *Manual:* Audition and set verified `DEEPGRAM_VOICE_ID_INDIAN_MALE` / `FEMALE` in `.env` before enabling live audio preview samples
+- [x] Verified live Deepgram Indian English TTS previews (`46,944 B` male, `50,256 B` female) via [deepgram.provider.ts](apps/api/src/modules/providers/deepgram/deepgram.provider.ts) *(supports both `DEEPGRAM_API_KEY` and legacy `Deepgram_API_KEY` casing without modifying `.env`)*
 
 ### Feature 07 — Projects CRUD & Live Dashboard Integration `✅ Done`
 - [x] Added MongoDB `$jsonSchema` validator and owner-scoped indexes for `projects` ([projects.indexes.ts](apps/api/src/modules/projects/projects.indexes.ts))
@@ -94,24 +94,27 @@
 - [x] Added Create, Rename, Delete confirmation modals and empty state in `apps/web`
 - [x] Added backend integration & cross-user isolation tests ([projects.test.ts](apps/api/tests/projects.test.ts)) and frontend CRUD tests ([App.test.tsx](apps/web/src/App.test.tsx))
 
-### Feature 08 — Gemini Brainstorming & Idea Screen `⬜ Pending`
-- [ ] Implement server-side Gemini provider adapter with timeouts, bounded retries, and strict Zod validation (treat notes as untrusted data)
-- [ ] Create `conversations`, `conversationMessages`, and `operations` MongoDB collections & indexes
-- [ ] Implement `POST /api/v1/projects/{projectId}/brainstorms` (`202 Accepted`, 3–5 suggestions)
-- [ ] Implement `GET /api/v1/operations/{operationId}` (owner-scoped async polling)
-- [ ] Build Step 1 — Idea & Voice screen (`/create` & `/projects/:projectId/notes`) with topic (2,000 chars), notes (20,000 chars), audience context, voice preview selector, and optional brainstorm panel
+### Feature 08 — Gemini Brainstorming & Idea Screen `✅ Done`
+- [x] Implemented server-side `HttpGeminiProvider` ([gemini.provider.ts](apps/api/src/modules/providers/gemini/gemini.provider.ts)) using `x-goog-api-key` header, prompt-injection delimiters, timeout, bounded retry on `429`/`5xx`, `responseSchema` JSON mode, and strict Zod validation (3–5 suggestions)
+- [x] Created `conversations`, `conversationMessages`, and `operations` MongoDB repositories & indexes (wired into [server.ts](apps/api/src/server.ts))
+- [x] Implemented `POST /api/v1/projects/:projectId/brainstorms` (`202 Accepted`), `GET /api/v1/projects/:projectId/conversations`, and `GET /api/v1/operations/:operationId` with strict owner isolation (`404 RESOURCE_NOT_FOUND`)
+- [x] Rebuilt `/projects/:projectId/notes` ([IdeaDraftPage.tsx](apps/web/src/features/idea/pages/IdeaDraftPage.tsx)) faithfully matching the **Add your teaching notes** design (breadcrumb, 4-step stepper, Idea summary card with `Edit idea` + `Brainstorm`, teaching notes editor with 20,000-char counter + autosave, Indian English narrator cards with waveforms & honest preview notice, 7-card output specs, footer bar)
+- [x] Built `/create` ([CreateVideoPage.tsx](apps/web/src/features/idea/pages/CreateVideoPage.tsx)) and added `Create Video` sidebar link in [AppLayout.tsx](apps/web/src/app/layouts/AppLayout.tsx)
+- [x] Added `BrainstormPanel` ([BrainstormPanel.tsx](apps/web/src/features/idea/components/BrainstormPanel.tsx)) polling async operation status and applying selected ideas without bypassing review
+- [x] Verified live Gemini structured output with `gemini-3.5-flash-lite` (note: configured `.env` `GEMINI_MODEL=gemini-3.8-flash` is valid on the key and occasionally returns temporary `503 UNAVAILABLE` high demand)
 
-### Feature 09 — Storyboard Editor, Versioning & Approval `⬜ Pending`
-- [ ] Define strict structured storyboard Zod schema (6–10 scenes target, 8 supported `VisualPattern` types, stable `sceneId`, `animationCues`, no executable code)
-- [ ] Create `storyboardVersions` collection & unique `(projectId, version)` index (immutable once `APPROVED`)
-- [ ] Implement storyboard endpoints:
-  - `POST /api/v1/projects/{projectId}/storyboards` (`202 Accepted`, `Idempotency-Key`)
-  - `GET /api/v1/projects/{projectId}/storyboards`
-  - `GET /api/v1/projects/{projectId}/storyboards/{versionId}`
-  - `PATCH /api/v1/projects/{projectId}/storyboards/{versionId}/draft` (draft only, `409` if approved/stale)
-  - `POST /api/v1/projects/{projectId}/storyboards/{versionId}/revisions` (new draft version, never mutates base)
-  - `POST /api/v1/projects/{projectId}/storyboards/{versionId}/approval` (atomic immutable lock)
-- [ ] Build Step 2 — Combined Storyboard Review & Revision screen (`/projects/:projectId/storyboard`) with 1s debounced autosave, scene cards, revision chat, and `Approve & generate video`
+### Feature 09 — Storyboard Editor, Versioning & Approval `✅ Done`
+- [x] Defined strict storyboard Zod schemas & DTOs in [schemas/index.ts](packages/shared/src/schemas/index.ts) and [types/index.ts](packages/shared/src/types/index.ts) (8 `VisualPattern` types, stable `sceneId`, `animationCues`, no executable code)
+- [x] Added `generateStoryboard` & `reviseStoryboard` to [gemini.provider.ts](apps/api/src/modules/providers/gemini/gemini.provider.ts) supporting English, Hindi, and Telugu narration with automatic failover (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`)
+- [x] Created `storyboardVersions` MongoDB repository & indexes (`uq_storyboard_project_version` unique, `idx_storyboards_owner_project_version`) in [storyboards.repository.ts](apps/api/src/modules/storyboards/storyboards.repository.ts) (immutable once `APPROVED`, wired into [server.ts](apps/api/src/server.ts))
+- [x] Implemented all storyboard endpoints in [storyboards.routes.ts](apps/api/src/modules/storyboards/storyboards.routes.ts):
+  - `POST /api/v1/projects/:projectId/storyboards` (`202 Accepted`, `Idempotency-Key` replay)
+  - `GET /api/v1/projects/:projectId/storyboards` & `GET /api/v1/projects/:projectId/storyboards/:versionId`
+  - `PATCH /api/v1/projects/:projectId/storyboards/:versionId/draft` (optimistic locking, `409` on approved/stale)
+  - `POST /api/v1/projects/:projectId/storyboards/:versionId/revisions` (`202 Accepted`, creates new `DRAFT` version without mutating base)
+  - `POST /api/v1/projects/:projectId/storyboards/:versionId/approval` (atomic immutable lock)
+- [x] Built **Review your storyboard** UI ([StoryboardPage.tsx](apps/web/src/features/storyboard/pages/StoryboardPage.tsx), [SceneCard.tsx](apps/web/src/features/storyboard/components/SceneCard.tsx), [VisualSchematic.tsx](apps/web/src/features/storyboard/components/VisualSchematic.tsx)) matching both uploaded Stitch mockups, and connected **Create storyboard →** on [IdeaDraftPage.tsx](apps/web/src/features/idea/pages/IdeaDraftPage.tsx)
+- [x] Verified `@aivelo/api` (`64/64`), `@aivelo/web` (`48/48`), Parcel build, live Atlas `storyboardVersions` indexes, and live Gemini storyboard generation (`6` scenes, `70s`)
 
 ### Feature 10 — Durable Background Jobs & Worker System `⬜ Pending`
 - [ ] Select and implement concrete `JobDispatcher` / `JobConsumer` (replacing `NoopJobDispatcher` & `PlaceholderJobConsumer`)
@@ -208,6 +211,13 @@
 | 2026-12-05 | Completed **Feature 01** (Local monorepo setup & tooling). |
 | 2026-12-22 | Completed **Feature 02** (MongoDB Atlas connection, ping `{ ok: 1 }`, DNS fallback, `/api/v1/health`). |
 | 2026-12-23 | Completed **Feature 03** (Better Auth + allowlist + `/api/v1/me` + provisioning + tests + docs) and **Feature 04** (Brand icon/favicon + Sign-In UI + Creative Studio Dashboard UI). Pushed to `origin/dev` (`138526e`). |
+| 2026-12-25 | Completed **Feature 09** (Storyboard Editor, Versioning & Approval — **50% milestone!**): `storyboardVersions` repo/indexes (immutable when `APPROVED`), all 6 storyboard endpoints with `Idempotency-Key` & optimistic locking, Gemini `generateStoryboard` / `reviseStoryboard` (EN/HI/TE + failover), **Review your storyboard** UI (`StoryboardPage`, `SceneCard`, `VisualSchematic` for all 8 patterns) matching both mockups, and connected **Create storyboard →** on `IdeaDraftPage`. Verified API (`64/64`), web (`48/48`), Parcel build, live Atlas indexes, and live Gemini storyboard generation (`6` scenes, `70s`). Next: **Feature 10**. |
+| 2026-12-25 | Expanded AI narrator voices to **English, Hindi (हिन्दी), and Telugu (తెలుగు)** — Male & Female (`6` curated presets via Deepgram Flux TTS): `flux-naveen-en`, `flux-meena-en`, `flux-arjun-hi`, `flux-anjali-hi`, `flux-ravi-te`, `flux-sravani-te`. Added language tabs in `IdeaDraftPage`, dynamic `Output specifications`, accurate language labels in `SettingsPage`, and optional `DEEPGRAM_VOICE_ID_*` env overrides. Verified API (`54/54`), web (`43/43`), Parcel build, and live MP3 synthesis for all 6 voices. |
+| 2026-12-25 | Wired **live Deepgram Flux TTS voice previews** (`flux-naveen-en` male, `flux-meena-en` female via `/v2/speak?encoding=mp3`): `HttpDeepgramProvider`, real MP3 streaming on `GET /api/v1/voice-presets/:presetId/preview` with TTL caching & `Cross-Origin-Resource-Policy: cross-origin`, `Deepgram_API_KEY` fallback in `env.ts`, and `Play sample` / `Stop sample` + pulsing waveform in `IdeaDraftPage`. Verified API (`53/53`), web (`42/42`), Parcel build, and live Deepgram audio synthesis (`46,944 B` male, `50,256 B` female). |
+| 2026-12-25 | Fixed Senior QA bugs & added full test coverage for Feature 08 + polished **Add your teaching notes** UI to match uploaded mockup as-is (`Studio / Create Video` top bar, `#F5F4FF` textarea/specs, `#F3F2FF` selected narrator card, `All changes saved` dot pill). Fixed Bug #2 (`flushNow()` result check), Bug #3 (absolute API URL + credentials + pause cleanup for audio preview), Bug #8 (`Brainstorm → Done editing → Brainstorm`), `models/` prefix stripping, safety-blocked/empty candidates, soft-delete during in-flight Gemini, `401`/`403`/`404` poll stop + `projectId` reset in `BrainstormPanel`, and orphan-project retry guard in `CreateVideoPage`. Verified API (`48/48`), web (`42/42`), Parcel build, and live Atlas indexes. |
+| 2026-12-25 | Completed **Feature 08** (Gemini Brainstorming & Idea Screen): `HttpGeminiProvider`, `conversations`/`conversationMessages`/`operations` repos & indexes, `POST /projects/:projectId/brainstorms` (`202`), `GET /projects/:projectId/conversations`, `GET /operations/:operationId`, `/create` (`CreateVideoPage`), rebuilt **Add your teaching notes** screen (`IdeaDraftPage`) matching uploaded mockup + `BrainstormPanel`. Verified `@aivelo/api` (`38/38`), `@aivelo/web` (`28/28`), Parcel build, and live Gemini REST call. Next: **Feature 09**. |
+| 2026-12-25 | Fixed QA-reported bugs & missing test coverage for **idle timeout** and **Idea Draft Persistence**: serialized in-flight autosaves & queued follow-up PUTs (Bugs #1A/#1B), isolated state/responses on `projectId` switch (Bug #2), added `collMod` validator update with graceful Atlas `code: 8000` privilege fallback (Bug #3), guarded `IdeaDraftPage` prefill race + added `draftQuery.isError` retry & stale `baseRevision` warning (Bug #4), fixed stale expired mount timestamp in `useIdleTimeout` (Bug #7), and preserved owner-scoped local drafts on `idle_timeout`. Verified API (`30/30`), web (`26/26`), Parcel build, and live Atlas `$jsonSchema` validator tests. Next: **Feature 08**. |
+| 2026-12-25 | Added **60s inactivity auto sign-out** (`useIdleTimeout`, `IdleTimeoutGuard`, `SignInForm` notice) and **Idea Draft Persistence & Auto-Save Conflict Recovery** (`GET/PUT /api/v1/projects/:projectId/idea-draft` with optimistic `revision` locking + `409 CONFLICT`, owner-scoped `localStorage` backup cleared on sign-out, `IdeaDraftPage`). Verified API (`25/25`), web (`13/13`), and Parcel build. Next: **Feature 08**. |
 | 2026-12-24 | Completed **Feature 05** (aligned enums/constants/schemas, envelope helpers, `INTERNAL_ERROR`, `IdempotencyService`, `operationEvents`) and **Feature 06** (`PATCH /api/v1/me/preferences`, `GET /api/v1/voice-presets` & `/preview`, `/settings` UI). Verified shared (`2/2`), renderer typecheck, API (`24/24`), web (`6/6`), and Parcel build. Next: **Feature 08**. |
 | 2026-12-24 | Completed **Feature 07** (Projects CRUD backend + MongoDB indexes/validator + live `DashboardPage` & `ProjectsPage` + Create/Rename/Delete modals + API/web tests). Fixed cross-package `ZodError` handling and cleared stale `.parcel-cache`. |
 | 2026-12-24 | Reorganized `PROJECT_STATUS.md` into clean sequential Feature 01–18 roadmap. Next: **Feature 05**. |

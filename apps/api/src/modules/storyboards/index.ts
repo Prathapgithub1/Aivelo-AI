@@ -1,7 +1,15 @@
-// Storyboards module boundary: versioned storyboards. Approved versions are immutable.
-export interface StoryboardVersionSummary {
-  id: string;
-  projectId: string;
-  version: number;
-  approved: boolean;
-}
+export {
+  STORYBOARD_VERSIONS_COLLECTION,
+  MongoStoryboardsRepository,
+  computeStoryboardMetrics,
+  ensureStoryboardsIndexes,
+  type ApproveStoryboardResult,
+  type StoryboardVersionDocument,
+  type StoryboardsRepository,
+  type UpdateStoryboardDraftResult,
+} from './storyboards.repository.js';
+export {
+  storyboardsRouter,
+  createStoryboardsRouter,
+  type CreateStoryboardsRouterOptions,
+} from './storyboards.routes.js';

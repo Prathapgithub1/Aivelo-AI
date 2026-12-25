@@ -7,6 +7,7 @@ export const VIDEO_SPECS = {
   MIN_DURATION_SECONDS: 60,
   MAX_DURATION_SECONDS: 90,
   LANGUAGE: 'en',
+  SUPPORTED_LANGUAGES: ['en', 'hi', 'te'],
 } as const;
 
 export const API_CONFIG = {
@@ -25,17 +26,25 @@ export const INPUT_LIMITS = {
   REFERENCE_NOTES_MAX: 20000,
 } as const;
 
+export type VoicePresetLanguage = 'en' | 'hi' | 'te';
+
 export interface CuratedVoicePresetDefinition {
-  id: 'voice_indian_english_male' | 'voice_indian_english_female';
+  id:
+    | 'voice_indian_english_male'
+    | 'voice_indian_english_female'
+    | 'voice_hindi_male'
+    | 'voice_hindi_female'
+    | 'voice_telugu_male'
+    | 'voice_telugu_female';
   label: string;
-  language: 'en';
-  accent: 'Indian English';
+  language: VoicePresetLanguage;
+  accent: 'Indian English' | 'Hindi (India)' | 'Telugu (India)';
   gender: 'male' | 'female';
 }
 
 /**
  * Application-level voice preset IDs exposed to clients.
- * Actual Deepgram voice/model IDs are resolved strictly server-side after auditioning.
+ * Actual Deepgram voice/model IDs are resolved strictly server-side.
  */
 export const CURATED_VOICE_PRESETS: readonly CuratedVoicePresetDefinition[] = [
   {
@@ -52,11 +61,43 @@ export const CURATED_VOICE_PRESETS: readonly CuratedVoicePresetDefinition[] = [
     accent: 'Indian English',
     gender: 'female',
   },
+  {
+    id: 'voice_hindi_male',
+    label: 'Hindi — Male',
+    language: 'hi',
+    accent: 'Hindi (India)',
+    gender: 'male',
+  },
+  {
+    id: 'voice_hindi_female',
+    label: 'Hindi — Female',
+    language: 'hi',
+    accent: 'Hindi (India)',
+    gender: 'female',
+  },
+  {
+    id: 'voice_telugu_male',
+    label: 'Telugu — Male',
+    language: 'te',
+    accent: 'Telugu (India)',
+    gender: 'male',
+  },
+  {
+    id: 'voice_telugu_female',
+    label: 'Telugu — Female',
+    language: 'te',
+    accent: 'Telugu (India)',
+    gender: 'female',
+  },
 ] as const;
 
 export const CURATED_VOICE_PRESET_IDS = [
   'voice_indian_english_male',
   'voice_indian_english_female',
+  'voice_hindi_male',
+  'voice_hindi_female',
+  'voice_telugu_male',
+  'voice_telugu_female',
 ] as const;
 
 export function isValidIanaTimezone(timezone: string): boolean {

@@ -8,6 +8,15 @@ import { MongoProjectsRepository } from '../src/modules/projects/index.js';
 
 type Doc = Record<string, unknown>;
 
+function getNestedValue(doc: Doc, path: string): unknown {
+  return path.split('.').reduce<unknown>((acc, key) => {
+    if (acc && typeof acc === 'object' && key in (acc as Doc)) {
+      return (acc as Doc)[key];
+    }
+    return undefined;
+  }, doc);
+}
+
 function matchesFilter(doc: Doc, filter: Doc): boolean {
   for (const [key, condition] of Object.entries(filter)) {
     if (key === '$and' && Array.isArray(condition)) {
@@ -19,7 +28,7 @@ function matchesFilter(doc: Doc, filter: Doc): boolean {
       continue;
     }
 
-    const value = doc[key];
+    const value = key.includes('.') ? getNestedValue(doc, key) : doc[key];
     if (
       condition &&
       typeof condition === 'object' &&
@@ -29,6 +38,10 @@ function matchesFilter(doc: Doc, filter: Doc): boolean {
     ) {
       const ops = condition as Record<string, unknown>;
       for (const [op, target] of Object.entries(ops)) {
+        if (op === '$exists') {
+          const exists = value !== undefined;
+          if (exists !== Boolean(target)) return false;
+        }
         if (op === '$eq' && String(value) !== String(target)) return false;
         if (op === '$ne' && String(value) === String(target)) return false;
         if (op === '$in' && Array.isArray(target) && !target.map(String).includes(String(value))) {
@@ -445,5 +458,283 @@ describe('Projects CRUD API (/api/v1/projects)', () => {
     expect(readyOnly.status).toBe(200);
     expect(readyOnly.body.data).toHaveLength(1);
     expect(readyOnly.body.data[0].title).toBe('Project Two');
+  });
+
+  it('persists idea drafts with optimistic concurrency conflict detection (409)', async () => {
+    const alice = await seedAndSignIn(auth, app, {
+      email: 'alice@example.com',
+      name: 'Alice',
+      password: 'AlicePassword!1',
+    });
+    const bob = await seedAndSignIn(auth, app, {
+      email: 'bob@example.com',
+      name: 'Bob',
+      password: 'BobPassword!2',
+    });
+
+    const created = await alice.agent.post('/api/v1/projects').send({ title: 'Draft Test' });
+    const projectId = created.body.data.id as string;
+
+    // Initial draft has revision 0
+    const initial = await alice.agent.get(`/api/v1/projects/${projectId}/idea-draft`);
+    expect(initial.status).toBe(200);
+    expect(initial.body.data).toEqual({
+      topic: '',
+      audienceContext: '',
+      referenceNotes: '',
+      voicePresetId: null,
+      revision: 0,
+      updatedAt: null,
+    });
+
+    // Save v1 from Tab A
+    const save1 = await alice.agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+      topic: 'How DNS Works',
+      audienceContext: 'Beginners',
+      referenceNotes: 'Explain root, TLD, authoritative nameservers.',
+      voicePresetId: 'voice_indian_english_male',
+      expectedRevision: 0,
+    });
+    expect(save1.status).toBe(200);
+    expect(save1.body.data.revision).toBe(1);
+    expect(save1.body.data.topic).toBe('How DNS Works');
+
+    // Stale save from Tab B (expectedRevision=0) MUST return 409 CONFLICT with latestDraft
+    const stale = await alice.agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+      topic: 'Conflicting Old Edit',
+      audienceContext: '',
+      referenceNotes: '',
+      voicePresetId: null,
+      expectedRevision: 0,
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe('CONFLICT');
+    expect(stale.body.error.details.latestDraft.revision).toBe(1);
+    expect(stale.body.error.details.latestDraft.topic).toBe('How DNS Works');
+
+    // Overwriting with latest revision (1) succeeds and increments to 2
+    const resolved = await alice.agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+      topic: 'How DNS Works (Updated)',
+      audienceContext: 'Beginners',
+      referenceNotes: 'Merged notes.',
+      voicePresetId: 'voice_indian_english_female',
+      expectedRevision: 1,
+    });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.data.revision).toBe(2);
+
+    // Oversized topic rejected with 400
+    const tooLong = await alice.agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+      topic: 'x'.repeat(2001),
+      audienceContext: '',
+      referenceNotes: '',
+      voicePresetId: null,
+      expectedRevision: 2,
+    });
+    expect(tooLong.status).toBe(400);
+
+    // Cross-user access denied with 404 RESOURCE_NOT_FOUND
+    expect((await bob.agent.get(`/api/v1/projects/${projectId}/idea-draft`)).status).toBe(404);
+    expect(
+      (
+        await bob.agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+          topic: 'Hijack',
+          audienceContext: '',
+          referenceNotes: '',
+          voicePresetId: null,
+          expectedRevision: 2,
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it('rejects PUT /idea-draft on a soft-deleted project with 404 RESOURCE_NOT_FOUND', async () => {
+    const { agent } = await seedAndSignIn(auth, app, {
+      email: 'alice@example.com',
+      name: 'Alice',
+      password: 'AlicePassword!1',
+    });
+
+    const created = await agent.post('/api/v1/projects').send({ title: 'To Delete' });
+    const projectId = created.body.data.id as string;
+
+    const delRes = await agent.delete(`/api/v1/projects/${projectId}`);
+    expect(delRes.status).toBe(202);
+
+    const getRes = await agent.get(`/api/v1/projects/${projectId}/idea-draft`);
+    expect(getRes.status).toBe(404);
+    expect(getRes.body.error.code).toBe('RESOURCE_NOT_FOUND');
+
+    const putRes = await agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+      topic: 'Should fail',
+      audienceContext: '',
+      referenceNotes: '',
+      voicePresetId: null,
+      expectedRevision: 0,
+    });
+    expect(putRes.status).toBe(404);
+    expect(putRes.body.error.code).toBe('RESOURCE_NOT_FOUND');
+  });
+
+  it('validates idea-draft bounds, voicePresetId, expectedRevision, and rejects mass-assignment (.strict)', async () => {
+    const { agent } = await seedAndSignIn(auth, app, {
+      email: 'alice@example.com',
+      name: 'Alice',
+      password: 'AlicePassword!1',
+    });
+
+    const created = await agent.post('/api/v1/projects').send({ title: 'Validation Test' });
+    const projectId = created.body.data.id as string;
+    const basePayload = {
+      topic: 'Valid topic',
+      audienceContext: '',
+      referenceNotes: '',
+      voicePresetId: null,
+      expectedRevision: 0,
+    };
+
+    // Invalid voicePresetId
+    expect(
+      (
+        await agent
+          .put(`/api/v1/projects/${projectId}/idea-draft`)
+          .send({ ...basePayload, voicePresetId: 'invalid_voice' })
+      ).status,
+    ).toBe(400);
+
+    // Negative expectedRevision
+    expect(
+      (
+        await agent
+          .put(`/api/v1/projects/${projectId}/idea-draft`)
+          .send({ ...basePayload, expectedRevision: -1 })
+      ).status,
+    ).toBe(400);
+
+    // Extra mass-assigned field (.strict())
+    expect(
+      (
+        await agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+          ...basePayload,
+          ownerId: new ObjectId().toHexString(),
+        })
+      ).status,
+    ).toBe(400);
+
+    // audienceContext > 2000
+    expect(
+      (
+        await agent
+          .put(`/api/v1/projects/${projectId}/idea-draft`)
+          .send({ ...basePayload, audienceContext: 'a'.repeat(2001) })
+      ).status,
+    ).toBe(400);
+
+    // referenceNotes > 20000
+    expect(
+      (
+        await agent
+          .put(`/api/v1/projects/${projectId}/idea-draft`)
+          .send({ ...basePayload, referenceNotes: 'n'.repeat(20001) })
+      ).status,
+    ).toBe(400);
+  });
+
+  it('increments revision sequentially and advances updatedAt on each idea-draft save', async () => {
+    const { agent } = await seedAndSignIn(auth, app, {
+      email: 'alice@example.com',
+      name: 'Alice',
+      password: 'AlicePassword!1',
+    });
+
+    const created = await agent.post('/api/v1/projects').send({ title: 'Sequential Test' });
+    const projectId = created.body.data.id as string;
+
+    const first = await agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+      topic: 'Step 1',
+      audienceContext: '',
+      referenceNotes: '',
+      voicePresetId: 'voice_indian_english_male',
+      expectedRevision: 0,
+    });
+    expect(first.status).toBe(200);
+    expect(first.body.data.revision).toBe(1);
+    const firstUpdatedAt = new Date(first.body.data.updatedAt as string).getTime();
+
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    const second = await agent.put(`/api/v1/projects/${projectId}/idea-draft`).send({
+      topic: 'Step 2',
+      audienceContext: 'Students',
+      referenceNotes: 'More notes',
+      voicePresetId: 'voice_indian_english_female',
+      expectedRevision: 1,
+    });
+    expect(second.status).toBe(200);
+    expect(second.body.data.revision).toBe(2);
+    const secondUpdatedAt = new Date(second.body.data.updatedAt as string).getTime();
+    expect(secondUpdatedAt).toBeGreaterThanOrEqual(firstUpdatedAt);
+  });
+
+  it('calls collMod on existing collections in ensureProjectsCollection', async () => {
+    const commands: Record<string, unknown>[] = [];
+    const mockDb = {
+      listCollections: () => ({
+        toArray: async () => [{ name: 'projects' }],
+      }),
+      createCollection: async () => {
+        throw new Error('Should not call createCollection when projects exists');
+      },
+      command: async (cmd: Record<string, unknown>) => {
+        commands.push(cmd);
+        return { ok: 1 };
+      },
+      collection: () => ({
+        createIndex: async () => 'idx',
+      }),
+    } as unknown as Db;
+
+    const { ensureProjectsCollection } = await import('../src/modules/projects/index.js');
+    await ensureProjectsCollection(mockDb);
+
+    expect(commands).toHaveLength(1);
+    expect(commands[0]!.collMod).toBe('projects');
+    expect(commands[0]!.validationLevel).toBe('strict');
+    expect(commands[0]!.validationAction).toBe('error');
+    const schema = (commands[0]!.validator as { $jsonSchema: { properties: Record<string, unknown> } })
+      .$jsonSchema;
+    expect(schema.properties.ideaDraft).toBeDefined();
+  });
+
+  it('continues ensuring indexes when collMod fails with Atlas privilege error (code 8000)', async () => {
+    const createdIndexes: string[] = [];
+    const mockDb = {
+      listCollections: () => ({
+        toArray: async () => [{ name: 'projects' }],
+      }),
+      createCollection: async () => {
+        throw new Error('Should not call createCollection when projects exists');
+      },
+      command: async () => {
+        const err = Object.assign(
+          new Error('user is not allowed to do action [collMod] on [aivelo.projects]'),
+          { code: 8000, codeName: 'AtlasError' },
+        );
+        throw err;
+      },
+      collection: () => ({
+        createIndex: async (_keys: unknown, opts: { name: string }) => {
+          createdIndexes.push(opts.name);
+          return opts.name;
+        },
+      }),
+    } as unknown as Db;
+
+    const { ensureProjectsCollection } = await import('../src/modules/projects/index.js');
+    await expect(ensureProjectsCollection(mockDb)).resolves.toBeUndefined();
+    expect(createdIndexes).toEqual([
+      'idx_projects_owner_updated',
+      'idx_projects_owner_status_updated',
+    ]);
   });
 });

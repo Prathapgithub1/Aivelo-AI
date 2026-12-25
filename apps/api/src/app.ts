@@ -8,6 +8,8 @@ import { AUTH_BASE_PATH, getAuth, type AiveloAuth } from './config/auth.js';
 import { apiEnv, parseWebOrigins } from './config/env.js';
 import { AppError, createErrorHandler } from './middleware/error-handler.js';
 import { requestIdMiddleware } from './middleware/request-id.js';
+import type { CreateBrainstormingRouterOptions } from './modules/brainstorming/index.js';
+import type { CreateStoryboardsRouterOptions } from './modules/storyboards/index.js';
 import type {
   CreateVoicesRouterOptions,
   UserPreferencesRepository,
@@ -23,6 +25,13 @@ export interface CreateAppOptions {
   projectsRepository?: ProjectsRepository;
   preferencesRepository?: UserPreferencesRepository;
   voicePresetsProvider?: CreateVoicesRouterOptions['presetsProvider'];
+  deepgramProvider?: CreateVoicesRouterOptions['deepgramProvider'];
+  conversationsRepository?: CreateBrainstormingRouterOptions['conversationsRepository'];
+  operationsRepository?: CreateBrainstormingRouterOptions['operationsRepository'];
+  storyboardsRepository?: CreateStoryboardsRouterOptions['storyboardsRepository'];
+  idempotencyService?: CreateStoryboardsRouterOptions['idempotencyService'];
+  geminiProvider?: CreateBrainstormingRouterOptions['geminiProvider'];
+  recordEvent?: CreateBrainstormingRouterOptions['recordEvent'];
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -85,6 +94,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
       projectsRepository: options.projectsRepository,
       preferencesRepository: options.preferencesRepository,
       voicePresetsProvider: options.voicePresetsProvider,
+      deepgramProvider: options.deepgramProvider,
+      conversationsRepository: options.conversationsRepository,
+      operationsRepository: options.operationsRepository,
+      storyboardsRepository: options.storyboardsRepository,
+      idempotencyService: options.idempotencyService,
+      geminiProvider: options.geminiProvider,
+      recordEvent: options.recordEvent,
+      logger,
     }),
   );
 

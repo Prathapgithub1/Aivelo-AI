@@ -1,7 +1,22 @@
 import { ObjectId, type Collection, type Db, type Document } from 'mongodb';
-import type { ProjectDashboardStatus, ProjectDto } from '@aivelo/shared';
+import type {
+  IdeaDraftDto,
+  ProjectDashboardStatus,
+  ProjectDto,
+  SaveIdeaDraftInput,
+  VoicePresetId,
+} from '@aivelo/shared';
 import { AppError } from '../../middleware/error-handler.js';
 import { PROJECTS_COLLECTION } from './projects.indexes.js';
+
+export interface IdeaDraftDocument {
+  topic: string;
+  audienceContext: string;
+  referenceNotes: string;
+  voicePresetId: VoicePresetId | null;
+  revision: number;
+  updatedAt: Date;
+}
 
 export interface ProjectDocument {
   _id: ObjectId;
@@ -14,6 +29,7 @@ export interface ProjectDocument {
   latestVideoVersionId: ObjectId | null;
   latestSuccessfulVideoVersionId: ObjectId | null;
   activeGenerationJobId: ObjectId | null;
+  ideaDraft?: IdeaDraftDocument | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -33,6 +49,11 @@ export interface ListProjectsResult {
   hasMore: boolean;
 }
 
+export type SaveIdeaDraftResult =
+  | { kind: 'saved'; draft: IdeaDraftDto }
+  | { kind: 'conflict'; latestDraft: IdeaDraftDto }
+  | { kind: 'not_found' };
+
 export interface ProjectsRepository {
   create(params: { ownerId: string; title: string }): Promise<ProjectDto>;
   list(params: ListProjectsParams): Promise<ListProjectsResult>;
@@ -46,6 +67,23 @@ export interface ProjectsRepository {
     ownerId: string;
     projectId: string;
   }): Promise<{ id: string; deletedAt: string } | null>;
+  getIdeaDraft(params: { ownerId: string; projectId: string }): Promise<IdeaDraftDto | null>;
+  saveIdeaDraft(params: {
+    ownerId: string;
+    projectId: string;
+    input: SaveIdeaDraftInput;
+  }): Promise<SaveIdeaDraftResult>;
+  setActiveConversationId(params: {
+    ownerId: string;
+    projectId: string;
+    conversationId: string;
+  }): Promise<void>;
+  setStoryboardPointers(params: {
+    ownerId: string;
+    projectId: string;
+    currentStoryboardVersionId?: string | null;
+    approvedStoryboardVersionId?: string | null;
+  }): Promise<void>;
 }
 
 interface DecodedCursor {
@@ -87,6 +125,28 @@ function decodeCursor(raw: string): DecodedCursor {
   } catch {
     throw new AppError(400, 'VALIDATION_ERROR', 'Invalid pagination cursor.');
   }
+}
+
+function toIdeaDraftDto(doc?: IdeaDraftDocument | null): IdeaDraftDto {
+  if (!doc) {
+    return {
+      topic: '',
+      audienceContext: '',
+      referenceNotes: '',
+      voicePresetId: null,
+      revision: 0,
+      updatedAt: null,
+    };
+  }
+
+  return {
+    topic: doc.topic,
+    audienceContext: doc.audienceContext,
+    referenceNotes: doc.referenceNotes,
+    voicePresetId: doc.voicePresetId ?? null,
+    revision: doc.revision,
+    updatedAt: doc.updatedAt.toISOString(),
+  };
 }
 
 function toProjectDto(doc: ProjectDocument): ProjectDto {
@@ -259,5 +319,142 @@ export class MongoProjectsRepository implements ProjectsRepository {
       id: deleted._id.toHexString(),
       deletedAt: now.toISOString(),
     };
+  }
+
+  async getIdeaDraft(params: {
+    ownerId: string;
+    projectId: string;
+  }): Promise<IdeaDraftDto | null> {
+    const ownerObjectId = this.parseOwnerId(params.ownerId);
+    const projectObjectId = parseObjectId(params.projectId);
+    if (!projectObjectId) {
+      return null;
+    }
+
+    const doc = await this.collection.findOne({
+      _id: projectObjectId,
+      ownerId: ownerObjectId,
+      deletedAt: null,
+    });
+
+    if (!doc) {
+      return null;
+    }
+
+    return toIdeaDraftDto(doc.ideaDraft);
+  }
+
+  async saveIdeaDraft(params: {
+    ownerId: string;
+    projectId: string;
+    input: SaveIdeaDraftInput;
+  }): Promise<SaveIdeaDraftResult> {
+    const ownerObjectId = this.parseOwnerId(params.ownerId);
+    const projectObjectId = parseObjectId(params.projectId);
+    if (!projectObjectId) {
+      return { kind: 'not_found' };
+    }
+
+    const now = new Date();
+    const nextDraft: IdeaDraftDocument = {
+      topic: params.input.topic,
+      audienceContext: params.input.audienceContext,
+      referenceNotes: params.input.referenceNotes,
+      voicePresetId: params.input.voicePresetId,
+      revision: params.input.expectedRevision + 1,
+      updatedAt: now,
+    };
+
+    // Match missing/null ideaDraft when expectedRevision is 0; otherwise require exact revision match.
+    const revisionMatch: Document =
+      params.input.expectedRevision === 0
+        ? {
+            $or: [
+              { 'ideaDraft.revision': 0 },
+              { ideaDraft: { $exists: false } },
+              { ideaDraft: null },
+            ],
+          }
+        : { 'ideaDraft.revision': params.input.expectedRevision };
+
+    const updated = await this.collection.findOneAndUpdate(
+      {
+        _id: projectObjectId,
+        ownerId: ownerObjectId,
+        deletedAt: null,
+        ...revisionMatch,
+      },
+      {
+        $set: {
+          ideaDraft: nextDraft,
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+
+    if (updated) {
+      return { kind: 'saved', draft: toIdeaDraftDto(updated.ideaDraft) };
+    }
+
+    const existing = await this.collection.findOne({
+      _id: projectObjectId,
+      ownerId: ownerObjectId,
+      deletedAt: null,
+    });
+
+    if (!existing) {
+      return { kind: 'not_found' };
+    }
+
+    return { kind: 'conflict', latestDraft: toIdeaDraftDto(existing.ideaDraft) };
+  }
+
+  async setActiveConversationId(params: {
+    ownerId: string;
+    projectId: string;
+    conversationId: string;
+  }): Promise<void> {
+    const ownerObjectId = this.parseOwnerId(params.ownerId);
+    const projectObjectId = parseObjectId(params.projectId);
+    const conversationObjectId = parseObjectId(params.conversationId);
+    if (!projectObjectId || !conversationObjectId) {
+      return;
+    }
+
+    await this.collection.updateOne(
+      { _id: projectObjectId, ownerId: ownerObjectId, deletedAt: null },
+      { $set: { activeConversationId: conversationObjectId, updatedAt: new Date() } },
+    );
+  }
+
+  async setStoryboardPointers(params: {
+    ownerId: string;
+    projectId: string;
+    currentStoryboardVersionId?: string | null;
+    approvedStoryboardVersionId?: string | null;
+  }): Promise<void> {
+    const ownerObjectId = this.parseOwnerId(params.ownerId);
+    const projectObjectId = parseObjectId(params.projectId);
+    if (!projectObjectId) {
+      return;
+    }
+
+    const $set: Document = { updatedAt: new Date() };
+    if (params.currentStoryboardVersionId !== undefined) {
+      $set.currentStoryboardVersionId = params.currentStoryboardVersionId
+        ? parseObjectId(params.currentStoryboardVersionId)
+        : null;
+    }
+    if (params.approvedStoryboardVersionId !== undefined) {
+      $set.approvedStoryboardVersionId = params.approvedStoryboardVersionId
+        ? parseObjectId(params.approvedStoryboardVersionId)
+        : null;
+    }
+
+    await this.collection.updateOne(
+      { _id: projectObjectId, ownerId: ownerObjectId, deletedAt: null },
+      { $set },
+    );
   }
 }

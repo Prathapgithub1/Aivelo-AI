@@ -5,8 +5,11 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { SignInPage } from '@/features/auth/pages/SignInPage';
 import { FeaturePlaceholder } from '@/features/common/FeaturePlaceholder';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { CreateVideoPage } from '@/features/idea/pages/CreateVideoPage';
+import { IdeaDraftPage } from '@/features/idea/pages/IdeaDraftPage';
 import { ProjectsPage } from '@/features/projects/pages/ProjectsPage';
 import { SettingsPage } from '@/features/settings/pages/SettingsPage';
+import { StoryboardPage } from '@/features/storyboard/pages/StoryboardPage';
 
 export function AppRouter() {
   return (
@@ -16,34 +19,10 @@ export function AppRouter() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/" element={<DashboardPage />} />
-          <Route
-            path="/create"
-            element={
-              <FeaturePlaceholder
-                title="Create Video — Idea"
-                description="Topic brainstorming and script ideation workspace."
-              />
-            }
-          />
+          <Route path="/create" element={<CreateVideoPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
-          <Route
-            path="/projects/:projectId/notes"
-            element={
-              <FeaturePlaceholder
-                title="Notes & Voice"
-                description="Curated Indian English voice selection and narration notes."
-              />
-            }
-          />
-          <Route
-            path="/projects/:projectId/storyboard"
-            element={
-              <FeaturePlaceholder
-                title="Storyboard Editor"
-                description="Review, edit, and approve your scene-by-scene storyboard."
-              />
-            }
-          />
+          <Route path="/projects/:projectId/notes" element={<IdeaDraftPage />} />
+          <Route path="/projects/:projectId/storyboard" element={<StoryboardPage />} />
           <Route
             path="/projects/:projectId/generation"
             element={

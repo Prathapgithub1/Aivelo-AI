@@ -8,9 +8,14 @@ import {
   getMongoClient,
 } from './config/database.js';
 import { apiEnv, validateAuthStartupEnv } from './config/env.js';
+import { ensureConversationsIndexes } from './modules/conversations/index.js';
 import { ensureIdempotencyIndexes } from './modules/idempotency/index.js';
-import { ensureOperationEventsIndexes } from './modules/operations/operation-events.js';
+import {
+  ensureOperationEventsIndexes,
+  ensureOperationsIndexes,
+} from './modules/operations/index.js';
 import { ensureProjectsCollection } from './modules/projects/index.js';
+import { ensureStoryboardsIndexes } from './modules/storyboards/index.js';
 
 const logger = createLogger({ service: '@aivelo/api' });
 
@@ -19,6 +24,9 @@ async function start(): Promise<void> {
   await connectDatabase(logger);
   const db = getDatabase();
   await ensureProjectsCollection(db, logger);
+  await ensureStoryboardsIndexes(db, logger);
+  await ensureConversationsIndexes(db, logger);
+  await ensureOperationsIndexes(db, logger);
   await ensureIdempotencyIndexes(db, logger);
   await ensureOperationEventsIndexes(db, logger);
 
