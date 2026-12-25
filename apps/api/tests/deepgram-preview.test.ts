@@ -240,6 +240,44 @@ describe('HttpDeepgramProvider', () => {
     });
     expect(preferred.DEEPGRAM_API_KEY).toBe('standard-key');
   });
+
+  it('transcribes audio with word-level timings via Deepgram Nova-3 STT', async () => {
+    const sttMock: typeof fetch = vi.fn(async (url) => {
+      expect(String(url)).toContain('/v1/listen?model=nova-3');
+      expect(String(url)).toContain('language=te');
+      return new Response(
+        JSON.stringify({
+          results: {
+            channels: [
+              {
+                alternatives: [
+                  {
+                    words: [
+                      { punctuated_word: 'Hello', start: 0.1, end: 0.4 },
+                      { punctuated_word: 'Aivelo.', start: 0.45, end: 0.9 },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const provider = new HttpDeepgramProvider({
+      apiKey: 'dg-key',
+      fetchImpl: sttMock,
+    });
+    const words = await provider.transcribeWithWordTimings(Buffer.from('mp3-bytes'), {
+      language: 'te',
+    });
+    expect(words).toEqual([
+      { word: 'Hello', startSeconds: 0.1, endSeconds: 0.4 },
+      { word: 'Aivelo.', startSeconds: 0.45, endSeconds: 0.9 },
+    ]);
+  });
 });
 
 describe('Voice Preview Streaming API (GET /api/v1/voice-presets/:presetId/preview)', () => {

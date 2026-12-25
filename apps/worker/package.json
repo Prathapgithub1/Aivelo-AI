@@ -14,7 +14,11 @@
   "dependencies": {
     "@aivelo/logger": "workspace:*",
     "@aivelo/shared": "workspace:*",
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@remotion/bundler": "4.0.548",
+    "@remotion/renderer": "4.0.548",
     "dotenv": "^16.4.7",
+    "mongodb": "^6.22.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {

@@ -13,6 +13,7 @@ const mockCreateStoryboard = vi.fn();
 const mockUpdateStoryboardDraft = vi.fn();
 const mockRequestStoryboardRevision = vi.fn();
 const mockApproveStoryboardVersion = vi.fn();
+const mockStartGenerationJob = vi.fn();
 const mockGetOperation = vi.fn();
 
 vi.mock('@/services/projects', () => ({
@@ -23,6 +24,9 @@ vi.mock('@/services/ideaDraft', () => ({
 }));
 vi.mock('@/services/brainstorms', () => ({
   getOperation: (id: string) => mockGetOperation(id),
+}));
+vi.mock('@/services/generation', () => ({
+  startGenerationJob: (...args: unknown[]) => mockStartGenerationJob(...args),
 }));
 vi.mock('@/services/storyboards', () => ({
   listStoryboardVersions: (id: string) => mockListStoryboardVersions(id),
@@ -98,6 +102,7 @@ function renderPage(initialEntry = '/projects/prj_1/storyboard') {
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/projects/:projectId/storyboard" element={<StoryboardPage />} />
+          <Route path="/projects/:projectId/generation" element={<div>Generation Screen Loaded</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -145,11 +150,16 @@ describe('StoryboardPage (Review your storyboard)', () => {
     expect(screen.getByRole('button', { name: /Expand all/i })).toBeDefined();
   });
 
-  it('approves draft storyboard and displays immutable approved status', async () => {
+  it('approves draft storyboard, starts generation job, and navigates to /generation', async () => {
     mockApproveStoryboardVersion.mockResolvedValueOnce({
       ...SAMPLE_VERSION,
       status: StoryboardStatus.APPROVED,
       approvedAt: '2026-12-25T11:00:00.000Z',
+    });
+    mockStartGenerationJob.mockResolvedValueOnce({
+      id: 'job_1',
+      projectId: 'prj_1',
+      storyboardVersionId: 'sbv_1',
     });
 
     renderPage();
@@ -160,7 +170,10 @@ describe('StoryboardPage (Review your storyboard)', () => {
         approved: true,
         expectedRevision: 1,
       });
-      expect(screen.getByText(/is approved and locked/i)).toBeDefined();
+      expect(mockStartGenerationJob).toHaveBeenCalledWith('prj_1', {
+        storyboardVersionId: 'sbv_1',
+      });
+      expect(screen.getByText('Generation Screen Loaded')).toBeDefined();
     });
   });
 
@@ -382,7 +395,7 @@ describe('StoryboardPage (Review your storyboard)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Approve & Generate Video/i }));
     await waitFor(() => {
       expect(screen.queryByLabelText('Scene heading')).toBeNull();
-      expect(screen.getByText(/is approved and locked/i)).toBeDefined();
+      expect(screen.getByText('Generation Screen Loaded')).toBeDefined();
     });
   });
 });

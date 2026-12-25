@@ -2,14 +2,17 @@ import { z } from 'zod';
 import {
   apiErrorResponseSchema,
   approveStoryboardRequestSchema,
+  approveVideoVersionSchema,
   brainstormRequestSchema,
   brainstormSuggestionSchema,
+  createGenerationJobSchema,
   createProjectSchema,
   createStoryboardRequestSchema,
   healthResponseSchema,
   ideaDraftContentSchema,
   listProjectsQuerySchema,
   projectDashboardStatusSchema,
+  registerVideoArtifactSchema,
   reviseStoryboardRequestSchema,
   saveIdeaDraftSchema,
   storyboardContentSchema,
@@ -19,8 +22,19 @@ import {
   updateStoryboardDraftSchema,
   visualPatternSchema,
   voicePresetIdSchema,
+  workerJobEventSchema,
+  workerJobEventTypeSchema,
 } from '../schemas/index.js';
-import type { OperationStatus, OperationType, StoryboardStatus } from '../enums/index.js';
+import type {
+  AssetStatus,
+  AssetType,
+  GenerationJobStatus,
+  GenerationStage,
+  OperationStatus,
+  OperationType,
+  StoryboardStatus,
+  VideoStatus,
+} from '../enums/index.js';
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
@@ -214,3 +228,236 @@ export interface StoryboardGenerationResultDto {
 export type StoryboardVersionResponse = ApiEnvelope<StoryboardVersionDto>;
 export type StoryboardVersionListResponse = ApiEnvelope<StoryboardVersionDto[]>;
 export type StoryboardOperationResponse = ApiEnvelope<OperationDto<StoryboardGenerationResultDto>>;
+
+export type CreateGenerationJobInput = z.infer<typeof createGenerationJobSchema>;
+export type WorkerJobEventType = z.infer<typeof workerJobEventTypeSchema>;
+export type WorkerJobEventInput = z.infer<typeof workerJobEventSchema>;
+
+export type RenderRevisionClassification =
+  | 'NO_CHANGE'
+  | 'VISUAL_ONLY'
+  | 'AUDIO_ONLY'
+  | 'TIMING_ONLY'
+  | 'FULL_RERENDER';
+
+export interface RenderedVideoArtifactDto {
+  outputPath: string;
+  thumbnailPath: string | null;
+  byteLength: number;
+  thumbnailByteLength: number | null;
+  durationSeconds: number;
+  width: number;
+  height: number;
+  fps: number;
+  videoCodec: string;
+  audioCodec: string | null;
+  hasAudio: boolean;
+  format: string;
+  sha256Checksum: string;
+}
+
+export interface OutputValidationCheckDto {
+  name: string;
+  passed: boolean;
+  expected: string;
+  actual: string;
+  message: string;
+}
+
+export interface OutputValidationResultDto {
+  valid: boolean;
+  checks: OutputValidationCheckDto[];
+  checkedAt: string;
+  durationSeconds: number;
+  width: number;
+  height: number;
+  fps: number;
+  videoCodec: string;
+  audioCodec: string | null;
+  hasAudio: boolean;
+  byteLength: number;
+}
+
+export interface GenerationPipelineSummaryDto {
+  sceneCount: number;
+  sceneTitles: string[];
+  narrationDurationSeconds: number | null;
+  captionCount: number | null;
+  mismatchCount: number | null;
+  withinTargetRange: boolean | null;
+  outputValidated?: boolean | null;
+  outputByteLength?: number | null;
+  outputWidth?: number | null;
+  outputHeight?: number | null;
+  outputFps?: number | null;
+  outputChecksum?: string | null;
+}
+
+export interface PreparedSceneDto {
+  sceneNumber: number;
+  title: string;
+  visualPattern: StoryboardSceneDto['visual']['pattern'];
+  visualParameters?: Record<string, string | number | boolean>;
+  narrationText: string;
+  pronunciationText: string;
+  visualDescription: string;
+  animationCues: string[];
+  targetDurationSeconds: number;
+  wordCount: number;
+}
+
+export interface PreparedSceneManifestDto {
+  storyboardVersionId: string;
+  storyboardVersion: number;
+  title: string;
+  language: 'en' | 'hi' | 'te';
+  voicePresetId: VoicePresetId;
+  scenes: PreparedSceneDto[];
+  totalWords: number;
+  estimatedDurationSeconds: number;
+}
+
+export interface TimedWordDto {
+  word: string;
+  spokenWord: string;
+  startSeconds: number;
+  endSeconds: number;
+  matched: boolean;
+}
+
+export interface TranscriptMismatchDto {
+  expected: string;
+  recognized: string;
+  startSeconds: number;
+  endSeconds: number;
+}
+
+export interface CaptionCueDto {
+  index: number;
+  lines: string[];
+  text: string;
+  startSeconds: number;
+  endSeconds: number;
+  sceneNumber: number;
+}
+
+export interface TimelineAnimationCueDto {
+  cue: string;
+  offsetSeconds: number;
+}
+
+export interface TimelineSceneDto {
+  sceneNumber: number;
+  title: string;
+  visualPattern: StoryboardSceneDto['visual']['pattern'];
+  startSeconds: number;
+  endSeconds: number;
+  durationSeconds: number;
+  transition: 'fade' | 'slide' | 'cut';
+  animationCues: TimelineAnimationCueDto[];
+}
+
+export interface TimelineManifestDto {
+  durationSeconds: number;
+  withinTargetRange: boolean;
+  scenes: TimelineSceneDto[];
+  captions: CaptionCueDto[];
+  mismatches: TranscriptMismatchDto[];
+  wordCount: number;
+}
+
+export interface GenerationJobDto {
+  id: string;
+  projectId: string;
+  storyboardVersionId: string;
+  storyboardVersion: number;
+  voicePresetId: VoicePresetId;
+  language: 'en' | 'hi' | 'te';
+  status: GenerationJobStatus;
+  stage: GenerationStage;
+  progressPercent: number | null;
+  attempt: number;
+  maxAttempts: number;
+  cancelRequested: boolean;
+  completedStages: GenerationStage[];
+  pipelineSummary?: GenerationPipelineSummaryDto | null;
+  error: OperationErrorDto | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export type GenerationJobResponse = ApiEnvelope<GenerationJobDto>;
+export type GenerationJobListResponse = ApiEnvelope<GenerationJobDto[]>;
+
+export type ApproveVideoVersionInput = z.infer<typeof approveVideoVersionSchema>;
+export type RegisterVideoArtifactInput = z.infer<typeof registerVideoArtifactSchema>;
+
+export interface AssetDto {
+  id: string;
+  projectId: string;
+  videoVersionId: string | null;
+  type: AssetType;
+  status: AssetStatus;
+  storageProvider: 's3' | 'local_dev';
+  objectKey: string;
+  contentType: string;
+  byteLength: number;
+  sha256Checksum: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssetAccessDto {
+  assetId: string;
+  url: string;
+  contentType: string;
+  byteLength: number;
+  expiresAt: string;
+  expiresInSeconds: number;
+}
+
+export interface VideoVersionDto {
+  id: string;
+  projectId: string;
+  version: number;
+  storyboardVersionId: string;
+  storyboardVersion: number;
+  generationJobId: string;
+  status: VideoStatus;
+  title: string;
+  language: 'en' | 'hi' | 'te';
+  voicePresetId: VoicePresetId;
+  durationSeconds: number;
+  width: number;
+  height: number;
+  fps: number;
+  videoCodec: string;
+  audioCodec: string | null;
+  byteLength: number;
+  captionCount: number;
+  outputValidated: boolean;
+  sha256Checksum: string;
+  videoAssetId: string;
+  thumbnailAssetId: string | null;
+  approvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VideoDownloadDto {
+  videoVersionId: string;
+  filename: string;
+  url: string;
+  contentType: string;
+  byteLength: number;
+  sha256Checksum: string;
+  expiresAt: string;
+  expiresInSeconds: number;
+}
+
+export type VideoVersionResponse = ApiEnvelope<VideoVersionDto>;
+export type VideoVersionListResponse = ApiEnvelope<VideoVersionDto[]>;
+export type AssetAccessResponse = ApiEnvelope<AssetAccessDto>;
+export type VideoDownloadResponse = ApiEnvelope<VideoDownloadDto>;

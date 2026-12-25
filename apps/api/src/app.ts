@@ -9,7 +9,9 @@ import { apiEnv, parseWebOrigins } from './config/env.js';
 import { AppError, createErrorHandler } from './middleware/error-handler.js';
 import { requestIdMiddleware } from './middleware/request-id.js';
 import type { CreateBrainstormingRouterOptions } from './modules/brainstorming/index.js';
+import type { CreateGenerationRouterOptions } from './modules/generation/index.js';
 import type { CreateStoryboardsRouterOptions } from './modules/storyboards/index.js';
+import type { CreateVideosRouterOptions } from './modules/videos/index.js';
 import type {
   CreateVoicesRouterOptions,
   UserPreferencesRepository,
@@ -29,6 +31,15 @@ export interface CreateAppOptions {
   conversationsRepository?: CreateBrainstormingRouterOptions['conversationsRepository'];
   operationsRepository?: CreateBrainstormingRouterOptions['operationsRepository'];
   storyboardsRepository?: CreateStoryboardsRouterOptions['storyboardsRepository'];
+  generationRepository?: CreateGenerationRouterOptions['generationRepository'];
+  videosRepository?: CreateVideosRouterOptions['videosRepository'];
+  assetsRepository?: CreateVideosRouterOptions['assetsRepository'];
+  storageAdapter?: CreateVideosRouterOptions['storageAdapter'];
+  videosDb?: CreateVideosRouterOptions['db'];
+  localArtifactsRootDir?: CreateVideosRouterOptions['localArtifactsRootDir'];
+  localMediaSigningSecret?: CreateVideosRouterOptions['localMediaSigningSecret'];
+  jobDispatcher?: CreateGenerationRouterOptions['jobDispatcher'];
+  workerServiceSecret?: CreateGenerationRouterOptions['workerServiceSecret'];
   idempotencyService?: CreateStoryboardsRouterOptions['idempotencyService'];
   geminiProvider?: CreateBrainstormingRouterOptions['geminiProvider'];
   recordEvent?: CreateBrainstormingRouterOptions['recordEvent'];
@@ -98,6 +109,15 @@ export function createApp(options: CreateAppOptions = {}): Express {
       conversationsRepository: options.conversationsRepository,
       operationsRepository: options.operationsRepository,
       storyboardsRepository: options.storyboardsRepository,
+      generationRepository: options.generationRepository,
+      videosRepository: options.videosRepository,
+      assetsRepository: options.assetsRepository,
+      storageAdapter: options.storageAdapter,
+      videosDb: options.videosDb,
+      localArtifactsRootDir: options.localArtifactsRootDir,
+      localMediaSigningSecret: options.localMediaSigningSecret,
+      jobDispatcher: options.jobDispatcher,
+      workerServiceSecret: options.workerServiceSecret,
       idempotencyService: options.idempotencyService,
       geminiProvider: options.geminiProvider,
       recordEvent: options.recordEvent,

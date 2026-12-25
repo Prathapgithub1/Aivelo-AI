@@ -373,7 +373,10 @@ export function IdeaDraftPage() {
         unlockedSteps={{
           1: true,
           2: Boolean(projectQuery.data.currentStoryboardVersionId),
-          3: false,
+          3: Boolean(
+            projectQuery.data.activeGenerationJobId ||
+              projectQuery.data.approvedStoryboardVersionId,
+          ),
           4: false,
         }}
       />

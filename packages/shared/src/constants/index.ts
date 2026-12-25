@@ -100,6 +100,15 @@ export const CURATED_VOICE_PRESET_IDS = [
   'voice_telugu_female',
 ] as const;
 
+export const DEFAULT_DEEPGRAM_INDIAN_VOICES = {
+  voice_indian_english_male: 'flux-naveen-en',
+  voice_indian_english_female: 'flux-meena-en',
+  voice_hindi_male: 'flux-arjun-hi',
+  voice_hindi_female: 'flux-anjali-hi',
+  voice_telugu_male: 'flux-ravi-te',
+  voice_telugu_female: 'flux-sravani-te',
+} as const;
+
 export function isValidIanaTimezone(timezone: string): boolean {
   const trimmed = timezone.trim();
   if (!trimmed) {

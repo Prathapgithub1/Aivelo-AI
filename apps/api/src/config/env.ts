@@ -34,6 +34,8 @@ const apiEnvSchema = z.object({
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
   AWS_S3_BUCKET: z.string().optional(),
+  WORKER_SERVICE_SECRET: z.string().optional(),
+  WORKER_ARTIFACTS_DIR: z.string().optional(),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

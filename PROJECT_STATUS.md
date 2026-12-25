@@ -19,9 +19,9 @@
 | **07** | Projects CRUD & Live Dashboard Integration | Phase 1 | ✅ Done |
 | **08** | Gemini Brainstorming & Idea Screen | Phase 1 | ✅ Done |
 | **09** | Storyboard Editor, Versioning & Approval | Phase 1 | ✅ Done |
-| **10** | Durable Background Jobs & Worker System | Phase 1 | ⬜ **Next** |
-| **11** | Deepgram TTS Narration, STT Timing & Captions | Phase 1 | ⬜ Pending |
-| **12** | Remotion Video Renderer & Output Validation | Phase 1 | ⬜ Pending |
+| **10** | Durable Background Jobs & Worker System | Phase 1 | ✅ Completed |
+| **11** | Deepgram TTS Narration, STT Timing & Captions | Phase 1 | ✅ Completed |
+| **12** | Remotion Video Renderer & Output Validation | Phase 1 | ⬜ **Next** |
 | **13** | Private AWS S3 Storage, Video Preview & Download | Phase 1 | ⬜ Pending |
 | **14** | CI/CD, AWS Benchmarking & Phase 1 Deployment | Phase 1 | ⬜ Pending |
 | **15** | Instagram OAuth Connection & Token Security | Phase 2 | ⬜ Pending |
@@ -29,7 +29,7 @@
 | **17** | Post Scheduling, Atomic Cancel/Claim & UI | Phase 2 | ⬜ Pending |
 | **18** | Internal V1 Verification & Release Sign-Off | Phase 3 | ⬜ Pending |
 
-**Progress:** `9 / 18` features completed (`50%`)
+**Progress:** `11 / 18` features completed (`61%`)
 
 ---
 
@@ -116,25 +116,25 @@
 - [x] Built **Review your storyboard** UI ([StoryboardPage.tsx](apps/web/src/features/storyboard/pages/StoryboardPage.tsx), [SceneCard.tsx](apps/web/src/features/storyboard/components/SceneCard.tsx), [VisualSchematic.tsx](apps/web/src/features/storyboard/components/VisualSchematic.tsx)) matching both uploaded Stitch mockups, and connected **Create storyboard →** on [IdeaDraftPage.tsx](apps/web/src/features/idea/pages/IdeaDraftPage.tsx)
 - [x] Verified `@aivelo/api` (`64/64`), `@aivelo/web` (`48/48`), Parcel build, live Atlas `storyboardVersions` indexes, and live Gemini storyboard generation (`6` scenes, `70s`)
 
-### Feature 10 — Durable Background Jobs & Worker System `⬜ Pending`
-- [ ] Select and implement concrete `JobDispatcher` / `JobConsumer` (replacing `NoopJobDispatcher` & `PlaceholderJobConsumer`)
-- [ ] Create `generationJobs` collection with partial unique active-job guard & atomic `projects.activeGenerationJobId` claim
-- [ ] Implement worker leases, claim IDs, heartbeat recovery, retry classification, and stage checkpoints
-- [ ] Implement job endpoints:
+### Feature 10 — Durable Background Jobs & Worker System `✅ Completed`
+- [x] Select and implement concrete `JobDispatcher` / `JobConsumer` (replacing `NoopJobDispatcher` & `PlaceholderJobConsumer`)
+- [x] Create `generationJobs` collection with partial unique active-job guard & atomic `projects.activeGenerationJobId` claim
+- [x] Implement worker leases, claim IDs, heartbeat recovery, retry classification, and stage checkpoints
+- [x] Implement job endpoints:
   - `POST /api/v1/projects/{projectId}/generation-jobs` (`202 Accepted`, `Idempotency-Key`, 1 active pipeline per project)
   - `GET /api/v1/generation-jobs/{jobId}`
   - `POST /api/v1/generation-jobs/{jobId}/cancel` (cooperative `CANCEL_REQUESTED → CANCELLED`)
   - `POST /api/v1/generation-jobs/{jobId}/retry` (safe retryable failures only)
   - `POST /api/v1/internal/v1/jobs/{jobId}/events` (service-auth callback, replay protection)
-- [ ] Build Step 3A — Generation Progress screen (`/projects/:projectId/generation`) showing the 5 real stages (no fake percentages), browser-close resume, cancel & retry
+- [x] Build Step 3A — Generation Progress screen (`/projects/:projectId/generation`) showing the 5 real stages (no fake percentages), browser-close resume, cancel & retry
 
-### Feature 11 — Deepgram TTS Narration, STT Timing & Captions `⬜ Pending`
-- [ ] Implement `PREPARING_SCENES` stage processor (validated scene manifest)
-- [ ] Implement Deepgram TTS adapter (`CREATING_NARRATION`) with verified Indian English voices, keeping script separate from pronunciation normalization
-- [ ] Implement Deepgram STT adapter (`TIMING_CAPTIONS`) extracting word-level start/end timestamps from generated TTS audio
-- [ ] Implement transcript-to-script reconciliation (acronyms, names, numbers, technical terms)
-- [ ] Build caption grouping formatter (max 2 lines, safe margins, display corrections separated from narration)
-- [ ] Build timeline builder combining measured audio, word timings, transitions & animation cues (target 60–90s inclusive)
+### Feature 11 — Deepgram TTS Narration, STT Timing & Captions `✅ Completed`
+- [x] Implement `PREPARING_SCENES` stage processor (validated scene manifest)
+- [x] Implement Deepgram TTS adapter (`CREATING_NARRATION`) with verified Indian English voices, keeping script separate from pronunciation normalization
+- [x] Implement Deepgram STT adapter (`TIMING_CAPTIONS`) extracting word-level start/end timestamps from generated TTS audio
+- [x] Implement transcript-to-script reconciliation (acronyms, names, numbers, technical terms)
+- [x] Build caption grouping formatter (max 2 lines, safe margins, display corrections separated from narration)
+- [x] Build timeline builder combining measured audio, word timings, transitions & animation cues (target 60–90s inclusive)
 
 ### Feature 12 — Remotion Video Renderer & Output Validation `⬜ Pending`
 - [ ] Build minimal editorial visual system tokens in `apps/renderer` (phone-size readability, reserved caption zone)
@@ -211,6 +211,8 @@
 | 2026-12-05 | Completed **Feature 01** (Local monorepo setup & tooling). |
 | 2026-12-22 | Completed **Feature 02** (MongoDB Atlas connection, ping `{ ok: 1 }`, DNS fallback, `/api/v1/health`). |
 | 2026-12-23 | Completed **Feature 03** (Better Auth + allowlist + `/api/v1/me` + provisioning + tests + docs) and **Feature 04** (Brand icon/favicon + Sign-In UI + Creative Studio Dashboard UI). Pushed to `origin/dev` (`138526e`). |
+| 2026-12-25 | Completed **Feature 11** (Deepgram TTS Narration, STT Timing & Captions): `PREPARING_SCENES` manifest builder, `normalizeForTts` pronunciation separation, `WorkerDeepgramClient` + `HttpDeepgramProvider` Nova-2 STT word-timing extraction, `reconcileTranscriptToScript` (split acronyms & mismatch flagging), `buildCaptionCues` (max 2 lines, safe mobile width), `buildTimelineManifest` (60–90s target check), and upgraded `GenerationPage` Progress & Ready views matching both mockups. Verified API (`72/72`), web (`61/61`), worker (`7/7`), and Parcel build. Next: **Feature 12**. |
+| 2026-12-25 | Completed **Feature 10** (Durable Background Jobs & Worker System): `generationJobs` repo/indexes with partial unique active-job guard (`uq_generation_active_project`) & atomic `projects.activeGenerationJobId` claim, `DurableMongoJobDispatcher`, `MongoJobConsumer` with worker leases/claimIds/heartbeats/stage checkpoints/cooperative cancel/safe retry, all 6 generation/worker endpoints (`POST/GET generation-jobs`, `cancel`, `retry`, `/internal/v1/jobs/:jobId/events`), **Step 3A Generation Progress** UI (`GenerationPage`), and connected `Approve & Generate Video →` on `StoryboardPage`. Verified API (`71/71`), worker (`2/2`), web (`60/60`), Parcel build, and live Atlas indexes. Next: **Feature 11**. |
 | 2026-12-25 | Completed **Feature 09** (Storyboard Editor, Versioning & Approval — **50% milestone!**): `storyboardVersions` repo/indexes (immutable when `APPROVED`), all 6 storyboard endpoints with `Idempotency-Key` & optimistic locking, Gemini `generateStoryboard` / `reviseStoryboard` (EN/HI/TE + failover), **Review your storyboard** UI (`StoryboardPage`, `SceneCard`, `VisualSchematic` for all 8 patterns) matching both mockups, and connected **Create storyboard →** on `IdeaDraftPage`. Verified API (`64/64`), web (`48/48`), Parcel build, live Atlas indexes, and live Gemini storyboard generation (`6` scenes, `70s`). Next: **Feature 10**. |
 | 2026-12-25 | Expanded AI narrator voices to **English, Hindi (हिन्दी), and Telugu (తెలుగు)** — Male & Female (`6` curated presets via Deepgram Flux TTS): `flux-naveen-en`, `flux-meena-en`, `flux-arjun-hi`, `flux-anjali-hi`, `flux-ravi-te`, `flux-sravani-te`. Added language tabs in `IdeaDraftPage`, dynamic `Output specifications`, accurate language labels in `SettingsPage`, and optional `DEEPGRAM_VOICE_ID_*` env overrides. Verified API (`54/54`), web (`43/43`), Parcel build, and live MP3 synthesis for all 6 voices. |
 | 2026-12-25 | Wired **live Deepgram Flux TTS voice previews** (`flux-naveen-en` male, `flux-meena-en` female via `/v2/speak?encoding=mp3`): `HttpDeepgramProvider`, real MP3 streaming on `GET /api/v1/voice-presets/:presetId/preview` with TTL caching & `Cross-Origin-Resource-Policy: cross-origin`, `Deepgram_API_KEY` fallback in `env.ts`, and `Play sample` / `Stop sample` + pulsing waveform in `IdeaDraftPage`. Verified API (`53/53`), web (`42/42`), Parcel build, and live Deepgram audio synthesis (`46,944 B` male, `50,256 B` female). |

@@ -11,9 +11,17 @@ import {
 } from '../modules/preferences/index.js';
 import { createProjectsRouter, type ProjectsRepository } from '../modules/projects/index.js';
 import {
+  createGenerationRouter,
+  type CreateGenerationRouterOptions,
+} from '../modules/generation/index.js';
+import {
   createStoryboardsRouter,
   type CreateStoryboardsRouterOptions,
 } from '../modules/storyboards/index.js';
+import {
+  createVideosRouter,
+  type CreateVideosRouterOptions,
+} from '../modules/videos/index.js';
 import { healthRouter } from './health.route.js';
 import { createMeRouter } from './me.route.js';
 
@@ -25,6 +33,15 @@ export interface CreateApiRouterOptions extends RequireAuthOptions {
   conversationsRepository?: CreateBrainstormingRouterOptions['conversationsRepository'];
   operationsRepository?: CreateBrainstormingRouterOptions['operationsRepository'];
   storyboardsRepository?: CreateStoryboardsRouterOptions['storyboardsRepository'];
+  generationRepository?: CreateGenerationRouterOptions['generationRepository'];
+  videosRepository?: CreateVideosRouterOptions['videosRepository'];
+  assetsRepository?: CreateVideosRouterOptions['assetsRepository'];
+  storageAdapter?: CreateVideosRouterOptions['storageAdapter'];
+  videosDb?: CreateVideosRouterOptions['db'];
+  localArtifactsRootDir?: CreateVideosRouterOptions['localArtifactsRootDir'];
+  localMediaSigningSecret?: CreateVideosRouterOptions['localMediaSigningSecret'];
+  jobDispatcher?: CreateGenerationRouterOptions['jobDispatcher'];
+  workerServiceSecret?: CreateGenerationRouterOptions['workerServiceSecret'];
   idempotencyService?: CreateStoryboardsRouterOptions['idempotencyService'];
   geminiProvider?: CreateBrainstormingRouterOptions['geminiProvider'];
   recordEvent?: CreateBrainstormingRouterOptions['recordEvent'];
@@ -78,9 +95,39 @@ export function createApiRouter(options: CreateApiRouterOptions = {}): ExpressRo
     }),
   );
 
-  // Future Phase 1 module routes will be registered here under /api/v1:
-  // - /generation
-  // - /assets, /videos
+  router.use(
+    createGenerationRouter({
+      auth: options.auth,
+      allowedEmails: options.allowedEmails,
+      logger: options.logger,
+      projectsRepository: options.projectsRepository,
+      storyboardsRepository: options.storyboardsRepository,
+      generationRepository: options.generationRepository,
+      idempotencyService: options.idempotencyService,
+      jobDispatcher: options.jobDispatcher,
+      workerServiceSecret: options.workerServiceSecret,
+      recordEvent: options.recordEvent,
+    }),
+  );
+
+  router.use(
+    createVideosRouter({
+      auth: options.auth,
+      allowedEmails: options.allowedEmails,
+      logger: options.logger,
+      db: options.videosDb,
+      projectsRepository: options.projectsRepository,
+      videosRepository: options.videosRepository,
+      assetsRepository: options.assetsRepository,
+      storageAdapter: options.storageAdapter,
+      localArtifactsRootDir: options.localArtifactsRootDir,
+      localMediaSigningSecret: options.localMediaSigningSecret,
+      workerServiceSecret: options.workerServiceSecret,
+      recordEvent: options.recordEvent,
+    }),
+  );
+
+  // Future Phase 2 module routes will be registered here under /api/v1.
 
   return router;
 }

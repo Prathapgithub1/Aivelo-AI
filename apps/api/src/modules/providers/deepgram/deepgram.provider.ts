@@ -1,4 +1,7 @@
+import { DEFAULT_DEEPGRAM_INDIAN_VOICES } from '@aivelo/shared';
 import { createLogger, type Logger } from '@aivelo/logger';
+
+export { DEFAULT_DEEPGRAM_INDIAN_VOICES };
 
 export interface DeepgramTtsRequest {
   text: string;
@@ -19,7 +22,10 @@ export interface DeepgramWordTiming {
 
 export interface DeepgramProvider {
   synthesizeSpeech(input: DeepgramTtsRequest): Promise<DeepgramTtsResult>;
-  transcribeWithWordTimings(audioBuffer: Buffer): Promise<DeepgramWordTiming[]>;
+  transcribeWithWordTimings(
+    audioBuffer: Buffer,
+    options?: { language?: 'en' | 'hi' | 'te' },
+  ): Promise<DeepgramWordTiming[]>;
 }
 
 export class DeepgramProviderError extends Error {
@@ -53,19 +59,6 @@ const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_MAX_RETRIES = 1;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const MAX_TTS_CHARS = 2_000;
-
-/**
- * Verified default voices on Deepgram Flux TTS (/v2/speak) for English, Hindi, and Telugu.
- * Overridable server-side via DEEPGRAM_VOICE_ID_* environment variables.
- */
-export const DEFAULT_DEEPGRAM_INDIAN_VOICES = {
-  voice_indian_english_male: 'flux-naveen-en',
-  voice_indian_english_female: 'flux-meena-en',
-  voice_hindi_male: 'flux-arjun-hi',
-  voice_hindi_female: 'flux-anjali-hi',
-  voice_telugu_male: 'flux-ravi-te',
-  voice_telugu_female: 'flux-sravani-te',
-} as const;
 
 function isRetryableStatus(status: number): boolean {
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
@@ -250,11 +243,158 @@ export class HttpDeepgramProvider implements DeepgramProvider {
     );
   }
 
-  async transcribeWithWordTimings(_audioBuffer: Buffer): Promise<DeepgramWordTiming[]> {
-    throw new DeepgramProviderError(
-      'PROVIDER_UNAVAILABLE',
-      'Deepgram STT word-level timing will be wired in Feature 11.',
-      false,
+  async transcribeWithWordTimings(
+    audioBuffer: Buffer,
+    options?: { language?: 'en' | 'hi' | 'te' },
+  ): Promise<DeepgramWordTiming[]> {
+    if (!this.apiKey) {
+      throw new DeepgramProviderError(
+        'PROVIDER_UNAVAILABLE',
+        'Deepgram speech-to-text is not configured on this server.',
+        false,
+      );
+    }
+
+    if (!audioBuffer || audioBuffer.byteLength === 0) {
+      throw new DeepgramProviderError(
+        'VALIDATION_ERROR',
+        'Audio buffer cannot be empty for transcription.',
+        false,
+      );
+    }
+
+    const langParam = options?.language ? `&language=${encodeURIComponent(options.language)}` : '';
+    const url = `${this.baseUrl}/v1/listen?model=nova-3&smart_format=true&punctuate=true${langParam}`;
+
+    let lastError: DeepgramProviderError | null = null;
+
+    for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      try {
+        const response = await this.fetchImpl(url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Token ${this.apiKey}`,
+            'Content-Type': 'audio/mpeg',
+          },
+          body: new Uint8Array(audioBuffer),
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          const rawErrText = await response.text().catch(() => '');
+          const sanitizedDetail = rawErrText.replace(/\s+/g, ' ').trim().slice(0, 200);
+
+          if (response.status === 429) {
+            this.logger.warn(
+              { status: response.status, attempt, detail: sanitizedDetail || undefined },
+              'Deepgram STT rate limited.',
+            );
+            lastError = new DeepgramProviderError(
+              'RATE_LIMITED',
+              'Speech timing analysis is temporarily rate limited.',
+              true,
+            );
+          } else if (isRetryableStatus(response.status)) {
+            this.logger.warn(
+              { status: response.status, attempt, detail: sanitizedDetail || undefined },
+              'Deepgram STT transient error.',
+            );
+            lastError = new DeepgramProviderError(
+              'PROVIDER_UNAVAILABLE',
+              'Speech timing analysis is temporarily unavailable.',
+              true,
+            );
+          } else {
+            this.logger.error(
+              { status: response.status, detail: sanitizedDetail || undefined },
+              'Deepgram STT non-retryable error.',
+            );
+            throw new DeepgramProviderError(
+              'PROVIDER_UNAVAILABLE',
+              'Speech timing analysis could not be completed by Deepgram.',
+              false,
+            );
+          }
+
+          if (attempt < this.maxRetries) {
+            await sleep(this.retryDelayMs * (attempt + 1));
+            continue;
+          }
+          throw lastError;
+        }
+
+        const payload = (await response.json()) as {
+          results?: {
+            channels?: Array<{
+              alternatives?: Array<{
+                words?: Array<{
+                  word?: string;
+                  punctuated_word?: string;
+                  start?: number;
+                  end?: number;
+                }>;
+              }>;
+            }>;
+          };
+        };
+
+        const rawWords = payload.results?.channels?.[0]?.alternatives?.[0]?.words ?? [];
+        const timings: DeepgramWordTiming[] = [];
+
+        for (const item of rawWords) {
+          const text = (item.punctuated_word || item.word || '').trim();
+          const startSeconds = Number(item.start ?? 0);
+          const endSeconds = Number(item.end ?? startSeconds);
+          if (!text || !Number.isFinite(startSeconds) || !Number.isFinite(endSeconds)) {
+            continue;
+          }
+          timings.push({
+            word: text,
+            startSeconds: Math.max(0, startSeconds),
+            endSeconds: Math.max(startSeconds, endSeconds),
+          });
+        }
+
+        if (timings.length === 0) {
+          throw new DeepgramProviderError(
+            'PROVIDER_UNAVAILABLE',
+            'Deepgram STT returned no word-level timings.',
+            false,
+          );
+        }
+
+        return timings;
+      } catch (error) {
+        if (error instanceof DeepgramProviderError) {
+          if (!error.retryable || attempt >= this.maxRetries) {
+            throw error;
+          }
+          lastError = error;
+        } else {
+          const isAbort = error instanceof Error && error.name === 'AbortError';
+          lastError = new DeepgramProviderError(
+            'PROVIDER_UNAVAILABLE',
+            isAbort
+              ? 'Speech timing request timed out.'
+              : 'Could not reach the Deepgram speech-to-text service.',
+            true,
+          );
+          if (attempt >= this.maxRetries) {
+            throw lastError;
+          }
+        }
+        await sleep(this.retryDelayMs * (attempt + 1));
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    throw (
+      lastError ??
+      new DeepgramProviderError('PROVIDER_UNAVAILABLE', 'Speech timing analysis failed.', true)
     );
   }
 }

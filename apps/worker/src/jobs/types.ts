@@ -1,4 +1,5 @@
 export type WorkerJobType =
+  | 'video_generation'
   | 'brainstorming'
   | 'storyboard'
   | 'narration'

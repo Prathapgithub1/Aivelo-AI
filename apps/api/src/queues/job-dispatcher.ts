@@ -1,3 +1,5 @@
+import { createLogger, type Logger } from '@aivelo/logger';
+
 export interface BackgroundJobPayload {
   operationId: string;
   projectId: string;
@@ -13,11 +15,28 @@ export interface JobDispatchReceipt {
 
 /**
  * Queue abstraction boundary for dispatching asynchronous work to @aivelo/worker.
- * Concrete durable queue technology (e.g. Redis/BullMQ, SQS, etc.) is intentionally
- * deferred until architecture benchmarks are validated.
  */
 export interface JobDispatcher {
   dispatch(payload: BackgroundJobPayload): Promise<JobDispatchReceipt>;
+}
+
+export class DurableMongoJobDispatcher implements JobDispatcher {
+  constructor(
+    private readonly logger: Logger = createLogger({ service: '@aivelo/api' }),
+    private readonly onDispatch?: (payload: BackgroundJobPayload) => void,
+  ) {}
+
+  async dispatch(payload: BackgroundJobPayload): Promise<JobDispatchReceipt> {
+    this.logger.info(
+      { jobId: payload.operationId, projectId: payload.projectId, jobType: payload.jobType },
+      'Persisted durable background job for worker claim.',
+    );
+    this.onDispatch?.(payload);
+    return {
+      jobId: payload.operationId,
+      dispatchedAt: new Date().toISOString(),
+    };
+  }
 }
 
 export class NoopJobDispatcher implements JobDispatcher {

@@ -25,11 +25,12 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LoadingState } from '@/components/common/LoadingState';
 import { IdeaStepper } from '@/features/idea/components/IdeaStepper';
 import { SceneCard } from '@/features/storyboard/components/SceneCard';
 import { getOperation } from '@/services/brainstorms';
+import { startGenerationJob } from '@/services/generation';
 import { getIdeaDraft } from '@/services/ideaDraft';
 import { getProject } from '@/services/projects';
 import {
@@ -54,6 +55,7 @@ const MAX_POLL_ATTEMPTS = 60;
 
 export function StoryboardPage() {
   const { projectId = '' } = useParams<{ projectId: string }>();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
@@ -519,23 +521,30 @@ export function StoryboardPage() {
     }
     setIsApproving(true);
     try {
-      const approved = await approveStoryboardVersion(projectId, activeVersion.id, {
-        approved: true,
-        expectedRevision: draftRevisionRef.current,
-      });
-      loadedKeyRef.current = `${approved.id}:${approved.revision}:${approved.status}`;
-      setEditingTitle(false);
-      setEditingObjective(false);
-      queryClient.setQueryData<StoryboardVersionDto[]>(['storyboards', projectId], (prev = []) =>
-        prev.map((v) => (v.id === approved.id ? approved : v)),
-      );
+      let targetVersion = activeVersion;
+      if (activeVersion.status === StoryboardStatus.DRAFT) {
+        targetVersion = await approveStoryboardVersion(projectId, activeVersion.id, {
+          approved: true,
+          expectedRevision: draftRevisionRef.current,
+        });
+        loadedKeyRef.current = `${targetVersion.id}:${targetVersion.revision}:${targetVersion.status}`;
+        setEditingTitle(false);
+        setEditingObjective(false);
+        queryClient.setQueryData<StoryboardVersionDto[]>(['storyboards', projectId], (prev = []) =>
+          prev.map((v) => (v.id === targetVersion.id ? targetVersion : v)),
+        );
+        // Invalidate immediately so approvedStoryboardVersionId stays fresh even if job start fails.
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['project', projectId] }),
+          queryClient.invalidateQueries({ queryKey: ['projects'] }),
+        ]);
+      }
+      await startGenerationJob(projectId, { storyboardVersionId: targetVersion.id });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['project', projectId] }),
         queryClient.invalidateQueries({ queryKey: ['projects'] }),
       ]);
-      setApprovalNotice(
-        `Version ${approved.version} is approved and locked! Video generation connects in Feature 10 (Durable Background Jobs & Worker System).`,
-      );
+      navigate(`/projects/${projectId}/generation`);
     } catch (err) {
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
       const apiMsg = axios.isAxiosError(err)
@@ -660,7 +669,10 @@ export function StoryboardPage() {
         unlockedSteps={{
           1: true,
           2: true,
-          3: false,
+          3: Boolean(
+            projectQuery.data.activeGenerationJobId ||
+              projectQuery.data.approvedStoryboardVersionId,
+          ),
           4: false,
         }}
       />

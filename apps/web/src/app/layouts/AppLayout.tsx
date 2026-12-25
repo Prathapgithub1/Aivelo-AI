@@ -42,7 +42,7 @@ export function AppLayout() {
   const location = useLocation();
   const isIdeaScreen =
     location.pathname === '/create' ||
-    /^\/projects\/[^/]+\/(notes|storyboard)$/.test(location.pathname);
+    /^\/projects\/[^/]+\/(notes|storyboard|generation|preview)$/.test(location.pathname);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [headerSearch, setHeaderSearch] = useState('');

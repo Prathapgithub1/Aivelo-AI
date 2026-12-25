@@ -8,7 +8,10 @@ import {
   getMongoClient,
 } from './config/database.js';
 import { apiEnv, validateAuthStartupEnv } from './config/env.js';
+import { ensureAssetsCollection } from './modules/assets/index.js';
 import { ensureConversationsIndexes } from './modules/conversations/index.js';
+import { ensureGenerationJobsIndexes } from './modules/generation/index.js';
+import { ensureVideoVersionsCollection } from './modules/videos/index.js';
 import { ensureIdempotencyIndexes } from './modules/idempotency/index.js';
 import {
   ensureOperationEventsIndexes,
@@ -25,6 +28,9 @@ async function start(): Promise<void> {
   const db = getDatabase();
   await ensureProjectsCollection(db, logger);
   await ensureStoryboardsIndexes(db, logger);
+  await ensureGenerationJobsIndexes(db, logger);
+  await ensureAssetsCollection(db, logger);
+  await ensureVideoVersionsCollection(db, logger);
   await ensureConversationsIndexes(db, logger);
   await ensureOperationsIndexes(db, logger);
   await ensureIdempotencyIndexes(db, logger);

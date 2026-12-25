@@ -249,3 +249,104 @@ export const storyboardVersionParamsSchema = z.object({
   projectId: z.string().trim().min(1, 'Project ID is required.'),
   versionId: z.string().trim().min(1, 'Storyboard version ID is required.'),
 });
+
+export const generationJobIdParamsSchema = z.object({
+  jobId: z.string().trim().min(1, 'Generation job ID is required.'),
+});
+
+export const createGenerationJobSchema = z
+  .object({
+    storyboardVersionId: z.string().trim().min(1, 'Storyboard version ID is required.'),
+  })
+  .strict();
+
+export const generationStageSchema = z.enum([
+  'PREPARING_SCENES',
+  'CREATING_NARRATION',
+  'TIMING_CAPTIONS',
+  'RENDERING_VIDEO',
+  'VALIDATING_OUTPUT',
+]);
+
+export const generationJobStatusSchema = z.enum([
+  'QUEUED',
+  'RUNNING',
+  'CANCEL_REQUESTED',
+  'CANCELLED',
+  'SUCCEEDED',
+  'FAILED',
+]);
+
+export const workerJobEventTypeSchema = z.enum([
+  'HEARTBEAT',
+  'STAGE_STARTED',
+  'STAGE_COMPLETED',
+  'JOB_SUCCEEDED',
+  'JOB_FAILED',
+  'JOB_CANCELLED',
+]);
+
+export const workerJobEventSchema = z
+  .object({
+    eventId: z.string().trim().min(1).max(120),
+    claimId: z.string().trim().min(1).max(120),
+    eventType: workerJobEventTypeSchema,
+    stage: generationStageSchema.optional(),
+    error: z
+      .object({
+        code: z.string().trim().min(1).max(60),
+        message: z.string().trim().min(1).max(400),
+        retryable: z.boolean(),
+      })
+      .strict()
+      .optional(),
+    safeMetadata: z
+      .record(z.union([z.string(), z.number(), z.boolean(), z.null()]))
+      .optional(),
+  })
+  .strict();
+
+export const videoVersionIdParamsSchema = z.object({
+  projectId: z.string().trim().min(1, 'Project ID is required.'),
+  videoVersionId: z.string().trim().min(1, 'Video version ID is required.'),
+});
+
+export const assetIdParamsSchema = z.object({
+  assetId: z.string().trim().min(1, 'Asset ID is required.'),
+});
+
+export const approveVideoVersionSchema = z
+  .object({
+    approved: z.literal(true),
+  })
+  .strict();
+
+export const registerVideoArtifactSchema = z
+  .object({
+    claimId: z.string().trim().min(1).max(120),
+    storageProvider: z.enum(['s3', 'local_dev']),
+    videoObjectKey: z.string().trim().min(1).max(500),
+    videoByteLength: z.number().int().positive(),
+    videoSha256: z.string().trim().regex(/^[a-f0-9]{64}$/i, 'SHA-256 checksum must be 64 hex chars.'),
+    videoContentType: z.string().trim().min(1).max(100).default('video/mp4'),
+    thumbnailObjectKey: z.string().trim().min(1).max(500).nullable().optional(),
+    thumbnailByteLength: z.number().int().positive().nullable().optional(),
+    thumbnailSha256: z
+      .string()
+      .trim()
+      .regex(/^[a-f0-9]{64}$/i)
+      .nullable()
+      .optional(),
+    narrationObjectKey: z.string().trim().min(1).max(500).nullable().optional(),
+    narrationByteLength: z.number().int().positive().nullable().optional(),
+    durationSeconds: z.number().positive(),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    fps: z.number().positive(),
+    videoCodec: z.string().trim().min(1).max(40),
+    audioCodec: z.string().trim().max(40).nullable().optional(),
+    captionCount: z.number().int().min(0),
+    outputValidated: z.boolean(),
+    title: z.string().trim().min(1).max(120),
+  })
+  .strict();
