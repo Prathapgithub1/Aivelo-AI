@@ -208,6 +208,7 @@
 
 | Date | Update |
 |---|---|
+| 2026-12-26 | Completed **Diagram-Driven Educational Video Style Upgrade** & Gemini schema fix: upgraded `STORYBOARD_SYSTEM_INSTRUCTION` & `SCENE_RESPONSE_SCHEMA` in `gemini.provider.ts` with structured diagram parameters (`diagramType`, `centerNode`, `nodes`, `connections`, `highlightLabel`, `chartLabels`, `chartValues`), removed nested `minItems`/`maxItems` constraints to prevent Gemini 400 `INVALID_ARGUMENT` state-limit errors, and upgraded `@aivelo/renderer` (`ProcessFlowScene`, `LabeledDiagramScene`, `StepSequenceScene`, `TimelineScene`, `extractDiagramSpec`) with animated SVG connectors and active-step highlights. Verified `@aivelo/api` (`78/78`), `@aivelo/renderer` (`9/9`), and live Gemini storyboard generation (`6` scenes). |
 | 2026-12-05 | Completed **Feature 01** (Local monorepo setup & tooling). |
 | 2026-12-22 | Completed **Feature 02** (MongoDB Atlas connection, ping `{ ok: 1 }`, DNS fallback, `/api/v1/health`). |
 | 2026-12-23 | Completed **Feature 03** (Better Auth + allowlist + `/api/v1/me` + provisioning + tests + docs) and **Feature 04** (Brand icon/favicon + Sign-In UI + Creative Studio Dashboard UI). Pushed to `origin/dev` (`138526e`). |

@@ -8,7 +8,11 @@ import { createAuthInstance, type AiveloAuth } from '../src/config/auth.js';
 import { IdempotencyService } from '../src/modules/idempotency/index.js';
 import { MongoOperationsRepository } from '../src/modules/operations/index.js';
 import { MongoProjectsRepository } from '../src/modules/projects/index.js';
-import type { GeminiProvider } from '../src/modules/providers/gemini/index.js';
+import {
+  normalizeStoryboardScenes,
+  sanitizeVisualParameters,
+  type GeminiProvider,
+} from '../src/modules/providers/gemini/index.js';
 import { MongoStoryboardsRepository } from '../src/modules/storyboards/index.js';
 
 type Doc = Record<string, unknown>;
@@ -628,5 +632,76 @@ describe('Feature 09 — Storyboards API (generation, draft edits, revisions, im
     expect(recordEvent).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'STORYBOARD_CREATE_FAILED' }),
     );
+  });
+
+  it('preserves structured visual parameters past 120 chars and strips stale cross-pattern keys', () => {
+    const longNodes =
+      'Receive HTTP Request from Client | Validate JWT Session Token | Query MongoDB Atlas Collection | Serialize JSON Response Payload';
+    expect(longNodes.length).toBeGreaterThan(120);
+
+    const sanitized = sanitizeVisualParameters(
+      {
+        diagramType: 'architecture',
+        centerNode: 'API Gateway',
+        nodes: longNodes,
+        connections: 'HTTPS | Auth | Query | JSON',
+        highlightLabel: 'End-to-end request flow',
+        leftLabel: 'Old Comparison A',
+        rightLabel: 'Old Comparison B',
+        chartLabels: 'A|B',
+        chartValues: '10|20',
+      },
+      'LABELED_DIAGRAM',
+    );
+
+    expect(sanitized.diagramType).toBe('architecture');
+    expect(sanitized.centerNode).toBe('API Gateway');
+    expect(sanitized.nodes).toBe(longNodes);
+    expect(sanitized.connections).toBe('HTTPS | Auth | Query | JSON');
+    expect(sanitized.highlightLabel).toBe('End-to-end request flow');
+    expect(sanitized.leftLabel).toBeUndefined();
+    expect(sanitized.rightLabel).toBeUndefined();
+    expect(sanitized.chartLabels).toBeUndefined();
+    expect(sanitized.chartValues).toBeUndefined();
+
+    const normalized = normalizeStoryboardScenes({
+      scenes: [
+        {
+          sceneId: 'scene_01',
+          order: 1,
+          heading: 'Revised Flow',
+          narration: 'Step by step flow.',
+          estimatedDurationSeconds: 10,
+          visual: {
+            pattern: 'PROCESS_FLOW',
+            description: 'Flow description',
+            parameters: {
+              nodes: 'Start | Middle | End',
+              connections: 'next | finish',
+              leftLabel: 'Stale',
+              centerNode: 'Stale Hub',
+            },
+          },
+          animationCues: ['Reveal nodes'],
+        },
+      ],
+    }) as { scenes: Array<{ visual: { parameters: Record<string, unknown> } }> };
+
+    expect(normalized.scenes[0]?.visual.parameters).toEqual({
+      nodes: 'Start | Middle | End',
+      connections: 'next | finish',
+    });
+
+    const chartSanitized = sanitizeVisualParameters(
+      {
+        chartLabels: 'Linear|Binary|Hash',
+        chartValues: '100|10|1',
+      },
+      'CHART',
+    );
+    expect(chartSanitized).toEqual({
+      chartLabels: 'Linear | Binary | Hash',
+      chartValues: '100 | 10 | 1',
+    });
   });
 });

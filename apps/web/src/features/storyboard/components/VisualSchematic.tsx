@@ -36,12 +36,78 @@ function cleanText(text?: string): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
+const graphemeSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null;
+
+function splitGraphemes(text: string): string[] {
+  if (!text) return [];
+  if (graphemeSegmenter) {
+    return Array.from(graphemeSegmenter.segment(text), (seg) => seg.segment);
+  }
+  return Array.from(text);
+}
+
 function truncateAtWord(text: string, maxChars: number): string {
   const normalized = cleanText(text);
-  if (normalized.length <= maxChars) return normalized;
-  const sliced = normalized.slice(0, maxChars - 1);
+  const graphemes = splitGraphemes(normalized);
+  if (graphemes.length <= maxChars) return normalized;
+  const sliced = graphemes.slice(0, Math.max(1, maxChars - 1)).join('');
   const lastSpace = sliced.lastIndexOf(' ');
-  return `${(lastSpace > maxChars * 0.5 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`;
+  return `${(lastSpace > sliced.length * 0.5 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`;
+}
+
+function splitPipeList(raw: unknown, maxItems: number, maxChars: number): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  return raw
+    .split('|')
+    .map((item) => truncateAtWord(item.trim(), maxChars))
+    .filter((item) => item.length > 0)
+    .slice(0, maxItems);
+}
+
+function extractDiagramSpec(
+  heading: string,
+  description: string,
+  narration: string,
+  animationCues: string[],
+  parameters: Record<string, string | number | boolean>,
+  fallbackNodes: string[],
+  maxChars: number,
+  maxConnections?: number,
+): {
+  diagramType: string;
+  centerNode: string;
+  nodes: string[];
+  connections: string[];
+  highlightLabel: string | null;
+} {
+  const paramNodes = splitPipeList(parameters.nodes, 4, maxChars);
+  const extracted =
+    paramNodes.length >= 2
+      ? paramNodes
+      : extractPhrases([description, ...animationCues, narration], 4, maxChars);
+  const nodes = extracted.length >= 2 ? extracted : fallbackNodes;
+  const connections = splitPipeList(
+    parameters.connections,
+    maxConnections ?? Math.max(1, nodes.length - 1),
+    28,
+  );
+  const centerNode =
+    typeof parameters.centerNode === 'string' && parameters.centerNode.trim()
+      ? truncateAtWord(parameters.centerNode.trim(), 46)
+      : truncateAtWord(heading, 46);
+  const diagramType =
+    typeof parameters.diagramType === 'string' && parameters.diagramType.trim()
+      ? parameters.diagramType.trim().replace(/_/g, ' ')
+      : 'Core Concept';
+  const highlightLabel =
+    typeof parameters.highlightLabel === 'string' && parameters.highlightLabel.trim()
+      ? truncateAtWord(parameters.highlightLabel.trim(), 48)
+      : null;
+
+  return { diagramType, centerNode, nodes, connections, highlightLabel };
 }
 
 function splitIntoSentences(text: string): string[] {
@@ -152,6 +218,40 @@ function extractChartBars(
   animationCues: string[],
   parameters: Record<string, string | number | boolean>,
 ): { bars: ChartBarDatum[]; isIllustrative: boolean } {
+  const rawChartLabels =
+    typeof parameters.chartLabels === 'string' && parameters.chartLabels.trim()
+      ? parameters.chartLabels.split('|').map((item) => item.trim())
+      : [];
+  const rawChartValues =
+    typeof parameters.chartValues === 'string' && parameters.chartValues.trim()
+      ? parameters.chartValues.split('|').map((item) => item.trim())
+      : [];
+  if (rawChartLabels.length >= 2 && rawChartValues.length >= 2) {
+    const paired: Array<{ label: string; value: number }> = [];
+    const pairCount = Math.min(rawChartLabels.length, rawChartValues.length);
+    for (let i = 0; i < pairCount && paired.length < 5; i += 1) {
+      const label = rawChartLabels[i] ?? '';
+      const rawVal = rawChartValues[i] ?? '';
+      if (!label || !rawVal) continue;
+      const num = Number(rawVal);
+      if (Number.isFinite(num) && num >= 0) {
+        paired.push({ label: truncateAtWord(label, 16), value: num });
+      }
+    }
+    if (paired.length >= 2) {
+      const maxVal = Math.max(...paired.map((p) => p.value), 1);
+      return {
+        isIllustrative: false,
+        bars: paired.map((pair, idx) => ({
+          label: pair.label,
+          sublabel: String(pair.value),
+          heightPct: Math.max(16, Math.round((pair.value / maxVal) * 100)),
+          highlight: idx === paired.length - 1,
+        })),
+      };
+    }
+  }
+
   const numericEntries = Object.entries(parameters).filter(
     (entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] >= 0,
   );
@@ -276,39 +376,63 @@ export function VisualSchematic({
           </div>
         ) : pattern === 'LABELED_DIAGRAM' ? (
           (() => {
-            const labels = extractPhrases([cleanedDescription, ...animationCues, cleanedNarration], 4, 42);
-            const items = labels.length >= 2 ? labels : ['Key Component', 'How It Connects', 'Result'];
+            const spec = extractDiagramSpec(
+              cleanedHeading,
+              cleanedDescription,
+              cleanedNarration,
+              animationCues,
+              parameters,
+              ['Key Component', 'How It Connects', 'Result'],
+              42,
+              4,
+            );
             return (
-              <div className="grid gap-3 md:grid-cols-[1.15fr_auto_1fr] md:items-center">
-                <div className="rounded-xl border-2 border-aivelo-accent/60 bg-gradient-to-br from-[#F3F2FF] to-white p-4 text-center shadow-sm">
-                  <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-aivelo-accent text-white shadow-sm">
-                    <GitBranch className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-aivelo-primary">
-                    Core Concept
-                  </div>
-                  <div className="mt-0.5 text-sm font-bold leading-snug text-aivelo-ink">
-                    {truncateAtWord(cleanedHeading, 46)}
-                  </div>
-                </div>
-
-                <div className="hidden h-px w-8 bg-gradient-to-r from-aivelo-accent to-[#C4BFFA] md:block" aria-hidden="true" />
-
-                <div className="grid gap-2">
-                  {items.map((item, idx) => (
-                    <div
-                      key={`${item}-${idx}`}
-                      className="flex items-start gap-2.5 rounded-lg border border-[#E6E3F7] bg-[#FAF9FF] px-3 py-2"
-                    >
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEECFF] text-[10px] font-bold text-aivelo-primary">
-                        {idx + 1}
-                      </span>
-                      <span className="text-xs font-medium leading-snug text-aivelo-ink">
-                        {item}
-                      </span>
+              <div className="space-y-2.5">
+                <div className="grid gap-3 md:grid-cols-[1.15fr_auto_1fr] md:items-center">
+                  <div className="rounded-xl border-2 border-aivelo-accent/60 bg-gradient-to-br from-[#F3F2FF] to-white p-4 text-center shadow-sm">
+                    <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-aivelo-accent text-white shadow-sm">
+                      <GitBranch className="h-4 w-4" aria-hidden="true" />
                     </div>
-                  ))}
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-aivelo-primary">
+                      {spec.diagramType}
+                    </div>
+                    <div className="mt-0.5 text-sm font-bold leading-snug text-aivelo-ink">
+                      {spec.centerNode}
+                    </div>
+                  </div>
+
+                  <div className="hidden h-px w-8 bg-gradient-to-r from-aivelo-accent to-[#C4BFFA] md:block" aria-hidden="true" />
+
+                  <div className="grid gap-2">
+                    {spec.nodes.map((item, idx) => (
+                      <div
+                        key={`${item}-${idx}`}
+                        className="flex items-start gap-2.5 rounded-lg border border-[#E6E3F7] bg-[#FAF9FF] px-3 py-2"
+                      >
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEECFF] text-[10px] font-bold text-aivelo-primary">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          {spec.connections[idx] ? (
+                            <div className="text-[10px] font-semibold text-aivelo-primary">
+                              {spec.connections[idx]}
+                            </div>
+                          ) : null}
+                          <span className="text-xs font-medium leading-snug text-aivelo-ink">
+                            {item}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+                {spec.highlightLabel ? (
+                  <div className="flex justify-center">
+                    <span className="rounded-full border border-[#D4CFFA] bg-[#EEECFF] px-3 py-0.5 text-[10px] font-bold text-aivelo-primary">
+                      {spec.highlightLabel}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             );
           })()
@@ -361,8 +485,16 @@ export function VisualSchematic({
           })()
         ) : pattern === 'PROCESS_FLOW' ? (
           (() => {
-            const steps = extractPhrases([cleanedDescription, ...animationCues, cleanedNarration], 4, 34);
-            const items = steps.length >= 2 ? steps : ['Input starts', 'Process transforms', 'Clear output'];
+            const spec = extractDiagramSpec(
+              cleanedHeading,
+              cleanedDescription,
+              cleanedNarration,
+              animationCues,
+              parameters,
+              ['Input starts', 'Process transforms', 'Clear output'],
+              34,
+            );
+            const items = spec.nodes;
             return (
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
                 {items.map((step, idx) => (
@@ -382,10 +514,17 @@ export function VisualSchematic({
                       </p>
                     </div>
                     {idx < items.length - 1 ? (
-                      <ArrowRight
-                        className="hidden h-4 w-4 shrink-0 text-aivelo-accent sm:block"
-                        aria-hidden="true"
-                      />
+                      <div className="hidden shrink-0 flex-col items-center gap-0.5 sm:flex">
+                        <ArrowRight
+                          className="h-4 w-4 text-aivelo-accent"
+                          aria-hidden="true"
+                        />
+                        {spec.connections[idx] ? (
+                          <span className="max-w-[72px] truncate text-center text-[9px] font-semibold text-aivelo-primary">
+                            {spec.connections[idx]}
+                          </span>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 ))}
@@ -394,63 +533,107 @@ export function VisualSchematic({
           })()
         ) : pattern === 'STEP_SEQUENCE' ? (
           (() => {
-            const steps = extractPhrases([cleanedDescription, ...animationCues, cleanedNarration], 4, 62);
-            const items = steps.length >= 2 ? steps : ['Identify the bottleneck', 'Measure growth behavior', 'Apply a faster approach'];
-            return (
-              <ol className="space-y-2">
-                {items.map((step, idx) => (
-                  <li key={`${step}-${idx}`} className="relative flex items-start gap-3">
-                    {idx < items.length - 1 ? (
-                      <span
-                        className="absolute left-3 top-6 h-[calc(100%-6px)] w-px bg-[#D8D3FB]"
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <span
-                      className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                        idx === items.length - 1
-                          ? 'bg-aivelo-accent text-white shadow-sm'
-                          : 'bg-[#EEECFF] text-aivelo-primary ring-1 ring-[#D4CFFA]'
-                      }`}
-                    >
-                      {idx + 1}
-                    </span>
-                    <div className="flex-1 rounded-lg border border-[#ECEAF8] bg-[#FAF9FF] px-3 py-1.5 text-xs font-medium leading-snug text-aivelo-ink">
-                      {step}
-                    </div>
-                  </li>
-                ))}
-              </ol>
+            const spec = extractDiagramSpec(
+              cleanedHeading,
+              cleanedDescription,
+              cleanedNarration,
+              animationCues,
+              parameters,
+              ['Identify the bottleneck', 'Measure growth behavior', 'Apply a faster approach'],
+              62,
             );
-          })()
-        ) : pattern === 'TIMELINE' ? (
-          (() => {
-            const phases = extractPhrases([cleanedDescription, ...animationCues, cleanedNarration], 4, 30);
-            const items = phases.length >= 2 ? phases : ['Beginning', 'Build-up', 'Turning point', 'Outcome'];
+            const items = spec.nodes;
             return (
-              <div className="relative py-2">
-                <div
-                  className="absolute left-4 right-4 top-6 hidden h-0.5 bg-gradient-to-r from-[#D4CFFA] via-aivelo-accent/70 to-aivelo-accent sm:block"
-                  aria-hidden="true"
-                />
-                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
-                  {items.map((phase, idx) => (
-                    <div key={`${phase}-${idx}`} className="relative flex flex-col items-start sm:items-center sm:text-center">
+              <div className="space-y-2">
+                <ol className="space-y-2">
+                  {items.map((step, idx) => (
+                    <li key={`${step}-${idx}`} className="relative flex items-start gap-3">
+                      {idx < items.length - 1 ? (
+                        <span
+                          className="absolute left-3 top-6 h-[calc(100%-6px)] w-px bg-[#D8D3FB]"
+                          aria-hidden="true"
+                        />
+                      ) : null}
                       <span
-                        className={`z-10 flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold ${
+                        className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
                           idx === items.length - 1
-                            ? 'bg-aivelo-accent text-white shadow-sm ring-4 ring-[#EEECFF]'
-                            : 'bg-white text-aivelo-primary ring-2 ring-aivelo-accent/60'
+                            ? 'bg-aivelo-accent text-white shadow-sm'
+                            : 'bg-[#EEECFF] text-aivelo-primary ring-1 ring-[#D4CFFA]'
                         }`}
                       >
                         {idx + 1}
                       </span>
-                      <div className="mt-2 rounded-lg border border-[#ECEAF8] bg-[#FAF9FF] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-aivelo-ink sm:w-full">
-                        {phase}
+                      <div className="flex-1 rounded-lg border border-[#ECEAF8] bg-[#FAF9FF] px-3 py-1.5 text-xs font-medium leading-snug text-aivelo-ink">
+                        {spec.connections[idx] ? (
+                          <div className="text-[10px] font-semibold text-aivelo-primary">
+                            {spec.connections[idx]}
+                          </div>
+                        ) : null}
+                        {step}
                       </div>
-                    </div>
+                    </li>
                   ))}
+                </ol>
+                {spec.highlightLabel ? (
+                  <div className="flex justify-center pt-0.5">
+                    <span className="rounded-full border border-[#D4CFFA] bg-[#EEECFF] px-3 py-0.5 text-[10px] font-bold text-aivelo-primary">
+                      {spec.highlightLabel}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })()
+        ) : pattern === 'TIMELINE' ? (
+          (() => {
+            const spec = extractDiagramSpec(
+              cleanedHeading,
+              cleanedDescription,
+              cleanedNarration,
+              animationCues,
+              parameters,
+              ['Beginning', 'Build-up', 'Turning point', 'Outcome'],
+              30,
+            );
+            const items = spec.nodes;
+            return (
+              <div className="space-y-2">
+                <div className="relative py-2">
+                  <div
+                    className="absolute left-4 right-4 top-6 hidden h-0.5 bg-gradient-to-r from-[#D4CFFA] via-aivelo-accent/70 to-aivelo-accent sm:block"
+                    aria-hidden="true"
+                  />
+                  <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+                    {items.map((phase, idx) => (
+                      <div key={`${phase}-${idx}`} className="relative flex flex-col items-start sm:items-center sm:text-center">
+                        <span
+                          className={`z-10 flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold ${
+                            idx === items.length - 1
+                              ? 'bg-aivelo-accent text-white shadow-sm ring-4 ring-[#EEECFF]'
+                              : 'bg-white text-aivelo-primary ring-2 ring-aivelo-accent/60'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="mt-2 rounded-lg border border-[#ECEAF8] bg-[#FAF9FF] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-aivelo-ink sm:w-full">
+                          {spec.connections[idx] ? (
+                            <div className="mb-0.5 text-[9px] font-semibold text-aivelo-primary">
+                              {spec.connections[idx]}
+                            </div>
+                          ) : null}
+                          {phase}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+                {spec.highlightLabel ? (
+                  <div className="flex justify-center">
+                    <span className="rounded-full border border-[#D4CFFA] bg-[#EEECFF] px-3 py-0.5 text-[10px] font-bold text-aivelo-primary">
+                      {spec.highlightLabel}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             );
           })()

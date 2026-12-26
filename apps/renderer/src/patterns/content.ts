@@ -12,16 +12,88 @@ export interface ComparisonData {
   rightNote: string;
 }
 
+export interface DiagramSpec {
+  diagramType: string;
+  centerNode: string;
+  nodes: string[];
+  connections: string[];
+  highlightLabel: string | null;
+}
+
+function splitPipeList(raw: unknown, maxItems: number, maxLen: number): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  return raw
+    .split('|')
+    .map((item) => truncateAtWord(item.trim(), maxLen))
+    .filter((item) => item.length > 0)
+    .slice(0, maxItems);
+}
+
+const graphemeSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null;
+
+function splitGraphemes(text: string): string[] {
+  if (!text) return [];
+  if (graphemeSegmenter) {
+    return Array.from(graphemeSegmenter.segment(text), (seg) => seg.segment);
+  }
+  return Array.from(text);
+}
+
+export function extractDiagramSpec(
+  heading: string,
+  description: string,
+  narration: string,
+  animationCues: string[],
+  parameters: Record<string, string | number | boolean> = {},
+  fallbackNodes: string[] = ['Core Component', 'How It Connects', 'Key Outcome'],
+  options: { maxConnections?: number } = {},
+): DiagramSpec {
+  const paramNodes = splitPipeList(parameters.nodes, 4, 46);
+  const extracted =
+    paramNodes.length >= 2
+      ? paramNodes
+      : extractPhrases([description, ...animationCues, narration], 4, 46);
+  const nodes = extracted.length >= 2 ? extracted : fallbackNodes;
+
+  const maxConnections = options.maxConnections ?? Math.max(1, nodes.length - 1);
+  const connections = splitPipeList(parameters.connections, maxConnections, 28);
+  const centerNode =
+    typeof parameters.centerNode === 'string' && parameters.centerNode.trim()
+      ? truncateAtWord(parameters.centerNode.trim(), 52)
+      : truncateAtWord(heading, 52);
+  const diagramType =
+    typeof parameters.diagramType === 'string' && parameters.diagramType.trim()
+      ? parameters.diagramType.trim().toLowerCase()
+      : 'concept_map';
+  const highlightLabel =
+    typeof parameters.highlightLabel === 'string' && parameters.highlightLabel.trim()
+      ? truncateAtWord(parameters.highlightLabel.trim(), 48)
+      : null;
+
+  return {
+    diagramType,
+    centerNode,
+    nodes,
+    connections,
+    highlightLabel,
+  };
+}
+
 function cleanText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim();
 }
 
 export function truncateAtWord(text: string, maxChars: number): string {
   const cleaned = cleanText(text);
-  if (cleaned.length <= maxChars) return cleaned;
-  const slice = cleaned.slice(0, maxChars - 1);
+  const graphemes = splitGraphemes(cleaned);
+  if (graphemes.length <= maxChars) return cleaned;
+  const slice = graphemes.slice(0, Math.max(1, maxChars - 1)).join('');
   const lastSpace = slice.lastIndexOf(' ');
-  return `${(lastSpace > maxChars * 0.5 ? slice.slice(0, lastSpace) : slice).trim()}…`;
+  const cut = lastSpace > slice.length * 0.5 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trim()}…`;
 }
 
 export function splitIntoSentences(text: string): string[] {
@@ -108,6 +180,40 @@ export function extractChartBars(
   animationCues: string[],
   parameters: Record<string, string | number | boolean> = {},
 ): { bars: ChartBarDatum[]; isIllustrative: boolean } {
+  const rawChartLabels =
+    typeof parameters.chartLabels === 'string' && parameters.chartLabels.trim()
+      ? parameters.chartLabels.split('|').map((item) => item.trim())
+      : [];
+  const rawChartValues =
+    typeof parameters.chartValues === 'string' && parameters.chartValues.trim()
+      ? parameters.chartValues.split('|').map((item) => item.trim())
+      : [];
+  if (rawChartLabels.length >= 2 && rawChartValues.length >= 2) {
+    const paired: Array<{ label: string; value: number }> = [];
+    const pairCount = Math.min(rawChartLabels.length, rawChartValues.length);
+    for (let i = 0; i < pairCount && paired.length < 5; i += 1) {
+      const label = rawChartLabels[i] ?? '';
+      const rawVal = rawChartValues[i] ?? '';
+      if (!label || !rawVal) continue;
+      const num = Number(rawVal);
+      if (Number.isFinite(num) && num >= 0) {
+        paired.push({ label: truncateAtWord(label, 16), value: num });
+      }
+    }
+    if (paired.length >= 2) {
+      const maxVal = Math.max(...paired.map((p) => p.value), 1);
+      return {
+        isIllustrative: false,
+        bars: paired.map((pair, idx) => ({
+          label: pair.label,
+          sublabel: String(pair.value),
+          heightPct: Math.max(18, Math.round((pair.value / maxVal) * 100)),
+          highlight: idx === paired.length - 1,
+        })),
+      };
+    }
+  }
+
   const numericEntries = Object.entries(parameters).filter(
     (entry): entry is [string, number] =>
       typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] >= 0,

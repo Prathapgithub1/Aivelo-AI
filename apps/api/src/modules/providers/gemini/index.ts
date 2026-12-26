@@ -1,6 +1,8 @@
 export {
   GeminiProviderError,
   HttpGeminiProvider,
+  normalizeStoryboardScenes,
+  sanitizeVisualParameters,
   type GeminiBrainstormSuggestionsInput,
   type GeminiBrainstormSuggestionsOutput,
   type GeminiProvider,

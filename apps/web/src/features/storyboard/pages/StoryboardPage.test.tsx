@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
-import { StoryboardStatus, type StoryboardVersionDto } from '@aivelo/shared';
+import { StoryboardStatus, VisualPattern, type StoryboardVersionDto } from '@aivelo/shared';
 import { StoryboardPage } from './StoryboardPage';
 
 const mockGetProject = vi.fn();
@@ -397,5 +397,58 @@ describe('StoryboardPage (Review your storyboard)', () => {
       expect(screen.queryByLabelText('Scene heading')).toBeNull();
       expect(screen.getByText('Generation Screen Loaded')).toBeDefined();
     });
+  });
+
+  it('renders structured diagram nodes, connections, highlightLabel, and aligned chart values in VisualSchematic', async () => {
+    const structuredVersion: StoryboardVersionDto = {
+      ...SAMPLE_VERSION,
+      scenes: [
+        {
+          sceneId: 'scene_01',
+          order: 1,
+          heading: 'Request Lifecycle',
+          narration: 'Requests travel cleanly through our API layers.',
+          estimatedDurationSeconds: 12,
+          visual: {
+            pattern: VisualPattern.LABELED_DIAGRAM,
+            description: 'Fallback description',
+            parameters: {
+              diagramType: 'architecture',
+              centerNode: 'API Hub',
+              nodes: 'Client | Auth Guard | Service Layer',
+              connections: 'HTTPS | JWT | RPC',
+              highlightLabel: 'Zero-trust flow',
+            },
+          },
+          animationCues: ['Draw branches'],
+        },
+        {
+          sceneId: 'scene_02',
+          order: 2,
+          heading: 'Lookup Latency',
+          narration: 'Compare lookup strategies.',
+          estimatedDurationSeconds: 12,
+          visual: {
+            pattern: VisualPattern.CHART,
+            description: 'Fallback chart',
+            parameters: {
+              chartLabels: 'Linear|Binary|Hash',
+              chartValues: '100|N/A|1',
+            },
+          },
+          animationCues: ['Grow bars'],
+        },
+      ],
+    };
+    mockListStoryboardVersions.mockResolvedValue([structuredVersion]);
+
+    renderPage();
+    expect(await screen.findByText('API Hub')).toBeDefined();
+    expect(screen.getByText('Client')).toBeDefined();
+    expect(screen.getByText('RPC')).toBeDefined();
+    expect(screen.getByText('Zero-trust flow')).toBeDefined();
+    expect(screen.getByText('Linear')).toBeDefined();
+    expect(screen.getByText('Hash')).toBeDefined();
+    expect(screen.queryByText('Binary')).toBeNull();
   });
 });
