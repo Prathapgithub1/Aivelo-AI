@@ -30,6 +30,7 @@ import type {
   AssetType,
   GenerationJobStatus,
   GenerationStage,
+  InstagramConnectionStatus,
   OperationStatus,
   OperationType,
   StoryboardStatus,
@@ -461,3 +462,27 @@ export type VideoVersionResponse = ApiEnvelope<VideoVersionDto>;
 export type VideoVersionListResponse = ApiEnvelope<VideoVersionDto[]>;
 export type AssetAccessResponse = ApiEnvelope<AssetAccessDto>;
 export type VideoDownloadResponse = ApiEnvelope<VideoDownloadDto>;
+
+export interface InstagramConnectionDto {
+  id: string | null;
+  status: InstagramConnectionStatus;
+  igUserId: string | null;
+  igUsername: string | null;
+  accountType: 'BUSINESS' | 'MEDIA_CREATOR' | 'PERSONAL' | string | null;
+  pageId: string | null;
+  pageName: string | null;
+  scopes: string[];
+  eligibleForPublishing: boolean;
+  ineligibilityReason: string | null;
+  tokenExpiresAt: string | null;
+  connectedAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface StartInstagramOAuthDto {
+  authorizationUrl: string;
+  expiresAt: string;
+}
+
+export type InstagramConnectionResponse = ApiEnvelope<InstagramConnectionDto>;
+export type StartInstagramOAuthResponse = ApiEnvelope<StartInstagramOAuthDto>;

@@ -14,10 +14,13 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { InstagramConnectionStatus } from '@aivelo/shared';
 import { useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AiveloLogo } from '@/components/ui/AiveloLogo';
 import { useSession } from '@/features/auth/hooks/useSession';
+import { getInstagramConnection } from '@/services/instagram';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutGrid },
@@ -46,6 +49,25 @@ export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [headerSearch, setHeaderSearch] = useState('');
+
+  const igQuery = useQuery({
+    queryKey: ['instagram-connection'],
+    queryFn: getInstagramConnection,
+    retry: false,
+  });
+  const igConn = igQuery.data;
+  const igStatus = igConn?.status ?? InstagramConnectionStatus.DISCONNECTED;
+  const igConnected = igStatus === InstagramConnectionStatus.CONNECTED;
+  const igNeedsAttention =
+    igStatus === InstagramConnectionStatus.EXPIRED ||
+    igStatus === InstagramConnectionStatus.INELIGIBLE;
+  const igStatusLabel = igConnected
+    ? 'Connected'
+    : igStatus === InstagramConnectionStatus.EXPIRED
+      ? 'Reconnect required'
+      : igStatus === InstagramConnectionStatus.INELIGIBLE
+        ? 'Account ineligible'
+        : 'Not connected · Connect';
 
   const handleHeaderSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -103,17 +125,28 @@ export function AppLayout() {
 
         {/* Compact Instagram connection chip */}
         <Link
-          to="/instagram"
+          to="/settings"
           onClick={() => setSidebarOpen(false)}
           className="block rounded-xl border border-aivelo-hairline bg-[#FCFCFD] p-3 transition-colors hover:border-aivelo-active-border hover:bg-aivelo-bg/50"
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-aivelo-ink">
             <Instagram className="h-3.5 w-3.5 text-aivelo-primary" aria-hidden="true" />
-            <span className="truncate">Instagram</span>
+            <span className="truncate">
+              {igConnected && igConn?.igUsername ? `@${igConn.igUsername}` : 'Instagram'}
+            </span>
           </div>
           <div className="mt-1 flex items-center gap-1.5 text-[11px] text-aivelo-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-aivelo-muted/60" aria-hidden="true" />
-            <span>Not connected · Phase 2</span>
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                igConnected
+                  ? 'bg-emerald-500'
+                  : igNeedsAttention
+                    ? 'bg-amber-500'
+                    : 'bg-aivelo-muted/60'
+              }`}
+              aria-hidden="true"
+            />
+            <span>{igStatusLabel}</span>
           </div>
         </Link>
       </div>

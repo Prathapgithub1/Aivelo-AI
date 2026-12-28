@@ -3,29 +3,11 @@ import { Clock, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ProjectThumbnail } from '@/features/dashboard/components/ProjectThumbnail';
-import type { ThumbnailVariant } from '@/features/dashboard/data/sampleProjects';
 
 interface ProjectCardProps {
   project: ProjectDto;
   onRename: (project: ProjectDto) => void;
   onDelete: (project: ProjectDto) => void;
-}
-
-const THUMBNAIL_VARIANTS: ThumbnailVariant[] = [
-  'brain',
-  'black-hole',
-  'internet',
-  'electric-vehicle',
-  'crispr',
-  'climate',
-];
-
-function getThumbnailForProject(id: string): ThumbnailVariant {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) {
-    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  }
-  return THUMBNAIL_VARIANTS[hash % THUMBNAIL_VARIANTS.length]!;
 }
 
 const STATUS_META: Record<
@@ -103,7 +85,7 @@ export function ProjectCard({ project, onRename, onDelete }: ProjectCardProps) {
         to={openTo}
         className="relative block aspect-[16/9] overflow-hidden rounded-xl bg-[#0F1226]"
       >
-        <ProjectThumbnail variant={getThumbnailForProject(project.id)} />
+        <ProjectThumbnail title={project.title} topic={project.topic} />
 
         <span
           className={`absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold backdrop-blur-sm ${meta.badgeClass}`}

@@ -36,6 +36,17 @@ const apiEnvSchema = z.object({
   AWS_S3_BUCKET: z.string().optional(),
   WORKER_SERVICE_SECRET: z.string().optional(),
   WORKER_ARTIFACTS_DIR: z.string().optional(),
+  META_APP_ID: z.string().optional(),
+  META_APP_SECRET: z.string().optional(),
+  META_REDIRECT_URI: z.string().url().optional(),
+  INSTAGRAM_CLIENT_ID: z.string().optional(),
+  INSTAGRAM_CLIENT_SECRET: z.string().optional(),
+  INSTAGRAM_REDIRECT_URI: z.string().url().optional(),
+  INSTAGRAM_ALLOW_DEV_TUNNEL_CALLBACK: z.enum(['true', 'false']).optional(),
+  META_OAUTH_MODE: z.enum(['instagram_login', 'facebook_login']).default('instagram_login'),
+  META_GRAPH_API_VERSION: z.string().default('v22.0'),
+  TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  META_TOKEN_ENCRYPTION_KEY: z.string().optional(),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
@@ -45,6 +56,13 @@ export function loadApiEnv(raw: NodeJS.ProcessEnv = process.env): ApiEnv {
     ...raw,
     // Support existing mixed-case Deepgram_API_KEY in .env without modifying the user's file.
     DEEPGRAM_API_KEY: raw.DEEPGRAM_API_KEY?.trim() || raw.Deepgram_API_KEY?.trim() || undefined,
+    TOKEN_ENCRYPTION_KEY:
+      raw.TOKEN_ENCRYPTION_KEY?.trim() || raw.META_TOKEN_ENCRYPTION_KEY?.trim() || undefined,
+    META_APP_ID: raw.INSTAGRAM_CLIENT_ID?.trim() || raw.META_APP_ID?.trim() || undefined,
+    META_APP_SECRET:
+      raw.INSTAGRAM_CLIENT_SECRET?.trim() || raw.META_APP_SECRET?.trim() || undefined,
+    META_REDIRECT_URI:
+      raw.INSTAGRAM_REDIRECT_URI?.trim() || raw.META_REDIRECT_URI?.trim() || undefined,
   });
 }
 
@@ -77,6 +95,18 @@ export function validateAuthStartupEnv(env: ApiEnv = apiEnv): void {
     if (!env.AIVELO_ALLOWED_EMAILS?.trim()) {
       throw new Error(
         'Missing required environment variable in production: AIVELO_ALLOWED_EMAILS.',
+      );
+    }
+
+    const metaConfigured = Boolean(
+      env.META_APP_ID?.trim() ||
+        env.META_APP_SECRET?.trim() ||
+        env.INSTAGRAM_CLIENT_ID?.trim() ||
+        env.INSTAGRAM_CLIENT_SECRET?.trim(),
+    );
+    if (metaConfigured && !env.TOKEN_ENCRYPTION_KEY?.trim()) {
+      throw new Error(
+        'Missing required environment variable in production: TOKEN_ENCRYPTION_KEY (required when Meta/Instagram OAuth is configured).',
       );
     }
   }

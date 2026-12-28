@@ -10,6 +10,7 @@ import { AppError, createErrorHandler } from './middleware/error-handler.js';
 import { requestIdMiddleware } from './middleware/request-id.js';
 import type { CreateBrainstormingRouterOptions } from './modules/brainstorming/index.js';
 import type { CreateGenerationRouterOptions } from './modules/generation/index.js';
+import type { CreateInstagramRouterOptions } from './modules/instagram/index.js';
 import type { CreateStoryboardsRouterOptions } from './modules/storyboards/index.js';
 import type { CreateVideosRouterOptions } from './modules/videos/index.js';
 import type {
@@ -42,6 +43,11 @@ export interface CreateAppOptions {
   workerServiceSecret?: CreateGenerationRouterOptions['workerServiceSecret'];
   idempotencyService?: CreateStoryboardsRouterOptions['idempotencyService'];
   geminiProvider?: CreateBrainstormingRouterOptions['geminiProvider'];
+  instagramRepository?: CreateInstagramRouterOptions['instagramRepository'];
+  metaOAuthProvider?: CreateInstagramRouterOptions['metaOAuthProvider'];
+  tokenEncryptionSecret?: CreateInstagramRouterOptions['tokenEncryptionSecret'];
+  frontendBaseUrl?: CreateInstagramRouterOptions['frontendBaseUrl'];
+  allowDevTunnelCallback?: CreateInstagramRouterOptions['allowDevTunnelCallback'];
   recordEvent?: CreateBrainstormingRouterOptions['recordEvent'];
 }
 
@@ -120,6 +126,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
       workerServiceSecret: options.workerServiceSecret,
       idempotencyService: options.idempotencyService,
       geminiProvider: options.geminiProvider,
+      instagramRepository: options.instagramRepository,
+      metaOAuthProvider: options.metaOAuthProvider,
+      tokenEncryptionSecret: options.tokenEncryptionSecret,
+      frontendBaseUrl: options.frontendBaseUrl,
+      allowDevTunnelCallback: options.allowDevTunnelCallback,
       recordEvent: options.recordEvent,
       logger,
     }),

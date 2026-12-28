@@ -22,6 +22,10 @@ import {
   createVideosRouter,
   type CreateVideosRouterOptions,
 } from '../modules/videos/index.js';
+import {
+  createInstagramRouter,
+  type CreateInstagramRouterOptions,
+} from '../modules/instagram/index.js';
 import { healthRouter } from './health.route.js';
 import { createMeRouter } from './me.route.js';
 
@@ -44,6 +48,11 @@ export interface CreateApiRouterOptions extends RequireAuthOptions {
   workerServiceSecret?: CreateGenerationRouterOptions['workerServiceSecret'];
   idempotencyService?: CreateStoryboardsRouterOptions['idempotencyService'];
   geminiProvider?: CreateBrainstormingRouterOptions['geminiProvider'];
+  instagramRepository?: CreateInstagramRouterOptions['instagramRepository'];
+  metaOAuthProvider?: CreateInstagramRouterOptions['metaOAuthProvider'];
+  tokenEncryptionSecret?: CreateInstagramRouterOptions['tokenEncryptionSecret'];
+  frontendBaseUrl?: CreateInstagramRouterOptions['frontendBaseUrl'];
+  allowDevTunnelCallback?: CreateInstagramRouterOptions['allowDevTunnelCallback'];
   recordEvent?: CreateBrainstormingRouterOptions['recordEvent'];
   logger?: CreateBrainstormingRouterOptions['logger'];
 }
@@ -123,6 +132,20 @@ export function createApiRouter(options: CreateApiRouterOptions = {}): ExpressRo
       localArtifactsRootDir: options.localArtifactsRootDir,
       localMediaSigningSecret: options.localMediaSigningSecret,
       workerServiceSecret: options.workerServiceSecret,
+      recordEvent: options.recordEvent,
+    }),
+  );
+
+  router.use(
+    createInstagramRouter({
+      auth: options.auth,
+      allowedEmails: options.allowedEmails,
+      logger: options.logger,
+      instagramRepository: options.instagramRepository,
+      metaOAuthProvider: options.metaOAuthProvider,
+      tokenEncryptionSecret: options.tokenEncryptionSecret,
+      frontendBaseUrl: options.frontendBaseUrl,
+      allowDevTunnelCallback: options.allowDevTunnelCallback,
       recordEvent: options.recordEvent,
     }),
   );

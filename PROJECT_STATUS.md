@@ -1,6 +1,6 @@
 # Aivelo — Project Status
 
-> **Last updated:** 2026-12-25  
+> **Last updated:** 2026-12-27  
 > **Release target:** Internal V1 (Founder & approved team members only)  
 > **Core flow:** `Idea → Storyboard → Video → Publish / Schedule`
 
@@ -21,15 +21,15 @@
 | **09** | Storyboard Editor, Versioning & Approval | Phase 1 | ✅ Done |
 | **10** | Durable Background Jobs & Worker System | Phase 1 | ✅ Completed |
 | **11** | Deepgram TTS Narration, STT Timing & Captions | Phase 1 | ✅ Completed |
-| **12** | Remotion Video Renderer & Output Validation | Phase 1 | ⬜ **Next** |
-| **13** | Private AWS S3 Storage, Video Preview & Download | Phase 1 | ⬜ Pending |
+| **12** | Remotion Video Renderer & Output Validation | Phase 1 | ✅ Completed |
+| **13** | Private AWS S3 Storage, Video Preview & Download | Phase 1 | ✅ Completed |
 | **14** | CI/CD, AWS Benchmarking & Phase 1 Deployment | Phase 1 | ⬜ Pending |
-| **15** | Instagram OAuth Connection & Token Security | Phase 2 | ⬜ Pending |
+| **15** | Instagram OAuth Connection & Token Security | Phase 2 | ✅ Completed *(awaiting Meta App keys in `.env`)* |
 | **16** | Immediate Instagram Publishing & Reconciliation | Phase 2 | ⬜ Pending |
 | **17** | Post Scheduling, Atomic Cancel/Claim & UI | Phase 2 | ⬜ Pending |
 | **18** | Internal V1 Verification & Release Sign-Off | Phase 3 | ⬜ Pending |
 
-**Progress:** `11 / 18` features completed (`61%`)
+**Progress:** `14 / 18` features completed (`78%`)
 
 ---
 
@@ -164,12 +164,12 @@
 - [ ] Finalize AWS compute, queue, private S3, networking & secrets topology
 - [ ] Deploy internal Phase 1 environment and verify background jobs survive browser closure
 
-### Feature 15 — Instagram OAuth Connection & Token Security *(Phase 2)* `⬜ Pending`
-- [ ] Configure Meta developer app, callback URLs, permissions & eligible test accounts
-- [ ] Create `oauthStates` (TTL) and `instagramConnections` (unique owner + partial unique connected IG account) collections
-- [ ] Implement token encryption at rest (key outside MongoDB) & Meta adapter
-- [ ] Implement `POST /integrations/instagram/connections`, `GET /integrations/instagram/callback`, `GET /integrations/instagram/connection`, `DELETE /integrations/instagram/connection`
-- [ ] Build Instagram connection & disconnect confirmation UI (warning about pending schedules)
+### Feature 15 — Instagram OAuth Connection & Token Security *(Phase 2)* `✅ Completed`
+- [ ] Configure Meta developer app, callback URLs, permissions & eligible test accounts *(manual Meta Dashboard step)*
+- [x] Create `oauthStates` (TTL) and `instagramConnections` (unique owner + partial unique connected IG account) collections
+- [x] Implement token encryption at rest (AES-256-GCM using `TOKEN_ENCRYPTION_KEY` outside MongoDB) & Meta adapter
+- [x] Implement `POST /integrations/instagram/connections`, `GET /integrations/instagram/callback`, `GET /integrations/instagram/connection`, `DELETE /integrations/instagram/connection`
+- [x] Build Instagram connection & disconnect confirmation UI (warning about pending schedules)
 
 ### Feature 16 — Immediate Instagram Publishing & Reconciliation *(Phase 2)* `⬜ Pending`
 - [ ] Create `publishIntents` collection with immutable payload (`videoVersionId`, asset hash, destination, caption)
@@ -208,6 +208,7 @@
 
 | Date | Update |
 |---|---|
+| 2026-12-27 | Completed **Feature 15** (Instagram OAuth Connection & Token Security): `oauthStates` (TTL) & `instagramConnections` (unique owner + partial unique `igUserId`) repositories, AES-256-GCM token encryption (`token-crypto.ts`), `HttpMetaOAuthProvider`, all 4 `/integrations/instagram/*` routes (`connections`, `callback`, `connection`, `DELETE connection`), and live Connect/Disconnect UI in `SettingsPage`, `InstagramSummaryCard`, and `AppLayout`. |
 | 2026-12-26 | Completed **Diagram-Driven Educational Video Style Upgrade** & Gemini schema fix: upgraded `STORYBOARD_SYSTEM_INSTRUCTION` & `SCENE_RESPONSE_SCHEMA` in `gemini.provider.ts` with structured diagram parameters (`diagramType`, `centerNode`, `nodes`, `connections`, `highlightLabel`, `chartLabels`, `chartValues`), removed nested `minItems`/`maxItems` constraints to prevent Gemini 400 `INVALID_ARGUMENT` state-limit errors, and upgraded `@aivelo/renderer` (`ProcessFlowScene`, `LabeledDiagramScene`, `StepSequenceScene`, `TimelineScene`, `extractDiagramSpec`) with animated SVG connectors and active-step highlights. Verified `@aivelo/api` (`78/78`), `@aivelo/renderer` (`9/9`), and live Gemini storyboard generation (`6` scenes). |
 | 2026-12-05 | Completed **Feature 01** (Local monorepo setup & tooling). |
 | 2026-12-22 | Completed **Feature 02** (MongoDB Atlas connection, ping `{ ok: 1 }`, DNS fallback, `/api/v1/health`). |

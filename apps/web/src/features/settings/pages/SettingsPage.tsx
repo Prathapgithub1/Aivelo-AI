@@ -1,9 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { API_CONFIG, type UpdatePreferencesInput, type VoicePresetId } from '@aivelo/shared';
+import {
+  API_CONFIG,
+  InstagramConnectionStatus,
+  type UpdatePreferencesInput,
+  type VoicePresetId,
+} from '@aivelo/shared';
 import axios from 'axios';
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   Globe,
   Instagram,
   Loader2,
@@ -11,12 +17,19 @@ import {
   Mic,
   Play,
   Square,
+  Unplug,
   User,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { LoadingState } from '@/components/common/LoadingState';
 import { useSession } from '@/features/auth/hooks/useSession';
 import { useVoicePreview } from '@/features/idea/hooks/useVoicePreview';
+import {
+  disconnectInstagram,
+  getInstagramConnection,
+  startInstagramConnection,
+} from '@/services/instagram';
 import { fetchCurrentUser, listVoicePresets, updateMyPreferences } from '@/services/me';
 
 const NARRATOR_LANGUAGES: ReadonlyArray<{ code: 'en' | 'hi' | 'te'; label: string }> = [
@@ -48,6 +61,7 @@ function getBrowserTimezone(): string {
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { signOut, isSigningOut } = useSession();
 
   const meQuery = useQuery({
@@ -58,6 +72,92 @@ export function SettingsPage() {
   const voicesQuery = useQuery({
     queryKey: ['voice-presets'],
     queryFn: listVoicePresets,
+  });
+
+  const igQuery = useQuery({
+    queryKey: ['instagram-connection'],
+    queryFn: getInstagramConnection,
+  });
+
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [igNotice, setIgNotice] = useState<{ kind: 'success' | 'error'; message: string } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const igParam = searchParams.get('instagram');
+    if (!igParam) return;
+    const reason = searchParams.get('reason');
+    if (igParam === 'connected') {
+      setIgNotice({ kind: 'success', message: 'Instagram Professional account connected!' });
+      void queryClient.invalidateQueries({ queryKey: ['instagram-connection'] });
+    } else if (igParam === 'ineligible') {
+      const msg =
+        reason === 'existing_kept'
+          ? 'The newly authorized account is not eligible for publishing; your existing connected account was kept.'
+          : reason === 'missing_publish_scope'
+            ? 'Instagram publishing permission was not granted. Please reconnect and allow publishing access.'
+            : 'Account authorized, but no Instagram Business or Creator account is linked for publishing.';
+      setIgNotice({ kind: 'error', message: msg });
+      void queryClient.invalidateQueries({ queryKey: ['instagram-connection'] });
+    } else if (igParam === 'cancelled') {
+      setIgNotice({ kind: 'error', message: 'Instagram authorization was cancelled.' });
+    } else if (igParam === 'error') {
+      const msg =
+        reason === 'duplicate_account'
+          ? 'This Instagram account is already connected to another Aivelo user.'
+          : reason === 'invalid_state'
+            ? 'Instagram authorization expired or was already used. Please try connecting again.'
+            : reason === 'missing_params'
+              ? 'Instagram did not return the required authorization parameters. Please try again.'
+              : reason === 'provider_unavailable'
+                ? 'Could not reach Meta OAuth right now. Please try again shortly.'
+                : 'Could not complete Instagram connection. Please try again.';
+      setIgNotice({ kind: 'error', message: msg });
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('instagram');
+    next.delete('reason');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, queryClient]);
+
+  const connectIgMutation = useMutation({
+    mutationFn: startInstagramConnection,
+    onSuccess: (data) => {
+      try {
+        const target = new URL(data.authorizationUrl);
+        if (target.protocol !== 'https:') {
+          throw new Error('Invalid OAuth URL');
+        }
+        window.location.assign(target.toString());
+      } catch {
+        setIgNotice({
+          kind: 'error',
+          message: 'Received an invalid Meta authorization URL. Please contact support.',
+        });
+      }
+    },
+    onError: (err) => {
+      const msg = axios.isAxiosError(err)
+        ? (err.response?.data as { error?: { message?: string } } | undefined)?.error?.message
+        : null;
+      setIgNotice({
+        kind: 'error',
+        message: msg || 'Could not start Instagram OAuth. Check Meta app configuration.',
+      });
+    },
+  });
+
+  const disconnectIgMutation = useMutation({
+    mutationFn: disconnectInstagram,
+    onSuccess: async () => {
+      setConfirmDisconnect(false);
+      setIgNotice({ kind: 'success', message: 'Instagram account disconnected.' });
+      await queryClient.invalidateQueries({ queryKey: ['instagram-connection'] });
+    },
+    onError: () => {
+      setIgNotice({ kind: 'error', message: 'Could not disconnect Instagram. Please try again.' });
+    },
   });
 
   const [selectedVoice, setSelectedVoice] = useState<VoicePresetId | null>(null);
@@ -404,25 +504,162 @@ export function SettingsPage() {
         </div>
       </form>
 
-      {/* Instagram placeholder */}
-      <section className="rounded-2xl border border-aivelo-hairline bg-white p-6 shadow-card">
-        <div className="flex items-start justify-between gap-4">
+      {/* Instagram OAuth Connection (Feature 15) */}
+      <section className="space-y-4 rounded-2xl border border-aivelo-hairline bg-white p-6 shadow-card">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-aivelo-lavender text-aivelo-primary">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-aivelo-lavender text-aivelo-primary">
               <Instagram className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
               <h2 className="text-sm font-semibold text-aivelo-ink">Instagram connection</h2>
               <p className="text-xs text-aivelo-muted">
-                Per-user Meta OAuth connection is planned for Phase 2. Video creation and download
-                work without Instagram.
+                Connect your Instagram Professional account (Business or Creator) via Meta OAuth.
+                Video creation and download always work without Instagram.
               </p>
             </div>
           </div>
-          <span className="shrink-0 rounded-full bg-aivelo-bg px-2.5 py-1 text-[11px] font-medium text-aivelo-muted">
-            Phase 2
+
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              igQuery.data?.status === InstagramConnectionStatus.CONNECTED
+                ? 'bg-emerald-50 text-emerald-700'
+                : igQuery.data?.status === InstagramConnectionStatus.INELIGIBLE ||
+                    igQuery.data?.status === InstagramConnectionStatus.EXPIRED
+                  ? 'bg-amber-50 text-amber-800'
+                  : 'bg-aivelo-bg text-aivelo-muted'
+            }`}
+          >
+            {igQuery.data?.status === InstagramConnectionStatus.CONNECTED
+              ? 'Connected'
+              : igQuery.data?.status === InstagramConnectionStatus.INELIGIBLE
+                ? 'Ineligible'
+                : igQuery.data?.status === InstagramConnectionStatus.EXPIRED
+                  ? 'Expired'
+                  : 'Disconnected'}
           </span>
         </div>
+
+        {igNotice ? (
+          <div
+            role={igNotice.kind === 'error' ? 'alert' : 'status'}
+            className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+              igNotice.kind === 'success'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-red-200 bg-red-50 text-red-700'
+            }`}
+          >
+            {igNotice.kind === 'success' ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{igNotice.message}</span>
+          </div>
+        ) : null}
+
+        {igQuery.isLoading ? (
+          <div className="flex items-center gap-2 rounded-xl border border-aivelo-hairline bg-[#FAF9FF] px-4 py-3 text-xs text-aivelo-muted">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <span>Checking Instagram connection status…</span>
+          </div>
+        ) : igQuery.isError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
+          >
+            <span>Could not load your Instagram connection status.</span>
+            <button
+              type="button"
+              onClick={() => void igQuery.refetch()}
+              className="rounded-lg border border-red-200 bg-white px-3 py-1 font-semibold text-red-700 hover:bg-red-100"
+            >
+              Retry
+            </button>
+          </div>
+        ) : igQuery.data?.status === InstagramConnectionStatus.CONNECTED ? (
+          <div className="space-y-3 rounded-xl border border-aivelo-hairline bg-[#FAF9FF] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-aivelo-ink">
+                  @{igQuery.data.igUsername || igQuery.data.igUserId}
+                </p>
+                <p className="text-xs text-aivelo-muted">
+                  {igQuery.data.pageName ? `Page: ${igQuery.data.pageName} · ` : ''}
+                  {igQuery.data.accountType ?? 'BUSINESS'}
+                </p>
+              </div>
+
+              {!confirmDisconnect ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDisconnect(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                >
+                  <Unplug className="h-3.5 w-3.5" aria-hidden="true" />
+                  Disconnect
+                </button>
+              ) : null}
+            </div>
+
+            {confirmDisconnect ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="font-semibold">Disconnect @{igQuery.data.igUsername || 'Instagram'}?</p>
+                <p className="mt-1">
+                  Pending scheduled posts will pause until you reconnect your Instagram account.
+                </p>
+                <div className="mt-2.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={disconnectIgMutation.isPending}
+                    onClick={() => disconnectIgMutation.mutate()}
+                    className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                  >
+                    {disconnectIgMutation.isPending ? 'Disconnecting…' : 'Confirm disconnect'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDisconnect(false)}
+                    className="rounded-lg border border-aivelo-hairline bg-white px-3 py-1.5 font-semibold text-aivelo-ink hover:bg-aivelo-bg"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {igQuery.data?.ineligibilityReason ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                {igQuery.data.ineligibilityReason}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              disabled={connectIgMutation.isPending}
+              onClick={() => {
+                setIgNotice(null);
+                connectIgMutation.mutate();
+              }}
+              className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-aivelo-accent px-4 text-xs font-semibold text-white shadow-sm hover:bg-aivelo-accent-hover disabled:opacity-65"
+            >
+              {connectIgMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>
+                {connectIgMutation.isPending
+                  ? 'Redirecting to Meta…'
+                  : igQuery.data?.status === InstagramConnectionStatus.EXPIRED ||
+                      igQuery.data?.status === InstagramConnectionStatus.INELIGIBLE
+                    ? 'Reconnect Instagram'
+                    : 'Connect Instagram'}
+              </span>
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );
