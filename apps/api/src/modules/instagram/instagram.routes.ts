@@ -13,6 +13,10 @@ import {
 import { sendData } from '../../utils/api-response.js';
 import { recordOperationEvent, type RecordOperationEventInput } from '../operations/index.js';
 import {
+  MongoSchedulesRepository,
+  type SchedulesRepository,
+} from '../scheduling/scheduling.repository.js';
+import {
   MongoInstagramRepository,
   type InstagramRepository,
 } from './instagram.repository.js';
@@ -28,6 +32,7 @@ const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 export interface CreateInstagramRouterOptions extends RequireAuthOptions {
   logger?: Logger;
   instagramRepository?: InstagramRepository;
+  schedulesRepository?: SchedulesRepository;
   metaOAuthProvider?: MetaOAuthProvider;
   tokenEncryptionSecret?: string;
   frontendBaseUrl?: string;
@@ -315,6 +320,20 @@ export function createInstagramRouter(
       try {
         const user = getAuthenticatedUser(req);
         await getRepo().disconnectByOwner(user.id);
+        let schedulesRepo: SchedulesRepository | null = options.schedulesRepository ?? null;
+        if (!schedulesRepo) {
+          try {
+            schedulesRepo = new MongoSchedulesRepository(getDatabase());
+          } catch {
+            schedulesRepo = null;
+          }
+        }
+        if (schedulesRepo) {
+          await schedulesRepo.pauseActiveByOwner({
+            ownerId: user.id,
+            reason: 'Instagram connection was disconnected. Reconnect Instagram to resume.',
+          });
+        }
         await writeEvent({
           ownerId: user.id,
           entityType: 'instagram_connection',

@@ -19,6 +19,8 @@ import {
 } from './modules/operations/index.js';
 import { ensureProjectsCollection } from './modules/projects/index.js';
 import { ensureInstagramIndexes } from './modules/instagram/index.js';
+import { ensurePublishIntentsIndexes } from './modules/publishing/index.js';
+import { ensureSchedulesIndexes } from './modules/scheduling/index.js';
 import { ensureStoryboardsIndexes } from './modules/storyboards/index.js';
 
 const logger = createLogger({ service: '@aivelo/api' });
@@ -37,6 +39,8 @@ async function start(): Promise<void> {
   await ensureIdempotencyIndexes(db, logger);
   await ensureOperationEventsIndexes(db, logger);
   await ensureInstagramIndexes(db, logger);
+  await ensurePublishIntentsIndexes(db, logger);
+  await ensureSchedulesIndexes(db, logger);
 
   initAuth({
     db: getDatabase(),

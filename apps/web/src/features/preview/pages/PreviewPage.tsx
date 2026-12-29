@@ -449,6 +449,15 @@ export function PreviewPage() {
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   Request revision
                 </Link>
+
+                {activeVideo.status === VideoStatus.APPROVED && activeVideo.outputValidated ? (
+                  <Link
+                    to={`/projects/${projectId}/publish`}
+                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-aivelo-accent px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-aivelo-accent-hover"
+                  >
+                    Publish to Instagram →
+                  </Link>
+                ) : null}
               </div>
 
               <p className="text-[11px] text-aivelo-muted">

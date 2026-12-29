@@ -48,7 +48,18 @@ function getSigningSecret(): string {
   const base =
     apiEnv.WORKER_SERVICE_SECRET?.trim() ||
     apiEnv.BETTER_AUTH_SECRET?.trim() ||
-    'aivelo-local-dev-media-signing-secret';
+    null;
+  if (!base) {
+    if (apiEnv.NODE_ENV === 'production') {
+      throw new Error(
+        'WORKER_SERVICE_SECRET or BETTER_AUTH_SECRET must be set in production for media URL signing.',
+      );
+    }
+    return crypto
+      .createHash('sha256')
+      .update('media-url:aivelo-local-dev-media-signing-secret')
+      .digest('hex');
+  }
   return crypto.createHash('sha256').update(`media-url:${base}`).digest('hex');
 }
 

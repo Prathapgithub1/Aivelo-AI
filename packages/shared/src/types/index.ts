@@ -7,11 +7,15 @@ import {
   brainstormSuggestionSchema,
   createGenerationJobSchema,
   createProjectSchema,
+  createPublishIntentSchema,
+  createScheduleSchema,
   createStoryboardRequestSchema,
   healthResponseSchema,
   ideaDraftContentSchema,
   listProjectsQuerySchema,
   projectDashboardStatusSchema,
+  reconcilePublishIntentSchema,
+  reconcileScheduleSchema,
   registerVideoArtifactSchema,
   reviseStoryboardRequestSchema,
   saveIdeaDraftSchema,
@@ -19,6 +23,7 @@ import {
   storyboardSceneSchema,
   updatePreferencesSchema,
   updateProjectSchema,
+  updateScheduleSchema,
   updateStoryboardDraftSchema,
   visualPatternSchema,
   voicePresetIdSchema,
@@ -33,6 +38,8 @@ import type {
   InstagramConnectionStatus,
   OperationStatus,
   OperationType,
+  PublishIntentStatus,
+  ScheduleStatus,
   StoryboardStatus,
   VideoStatus,
 } from '../enums/index.js';
@@ -486,3 +493,60 @@ export interface StartInstagramOAuthDto {
 
 export type InstagramConnectionResponse = ApiEnvelope<InstagramConnectionDto>;
 export type StartInstagramOAuthResponse = ApiEnvelope<StartInstagramOAuthDto>;
+
+export type CreatePublishIntentInput = z.infer<typeof createPublishIntentSchema>;
+export type ReconcilePublishIntentInput = z.infer<typeof reconcilePublishIntentSchema>;
+
+export interface PublishIntentDto {
+  id: string;
+  projectId: string;
+  videoVersionId: string;
+  videoAssetId: string;
+  videoSha256: string;
+  instagramConnectionId: string;
+  igUserId: string;
+  igUsername: string | null;
+  caption: string;
+  status: PublishIntentStatus;
+  igContainerId: string | null;
+  igMediaId: string | null;
+  permalink: string | null;
+  error: OperationErrorDto | null;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PublishIntentResponse = ApiEnvelope<PublishIntentDto>;
+export type PublishIntentListResponse = ApiEnvelope<PublishIntentDto[]>;
+
+export type CreateScheduleInput = z.infer<typeof createScheduleSchema>;
+export type UpdateScheduleInput = z.infer<typeof updateScheduleSchema>;
+export type ReconcileScheduleInput = z.infer<typeof reconcileScheduleSchema>;
+
+export interface ScheduleDto {
+  id: string;
+  projectId: string;
+  videoVersionId: string;
+  videoAssetId: string;
+  videoSha256: string;
+  instagramConnectionId: string;
+  igUserId: string;
+  igUsername: string | null;
+  caption: string;
+  scheduledAt: string;
+  timezone: string;
+  status: ScheduleStatus;
+  igContainerId: string | null;
+  igMediaId: string | null;
+  permalink: string | null;
+  pausedReason: string | null;
+  error: OperationErrorDto | null;
+  publishedAt: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ScheduleResponse = ApiEnvelope<ScheduleDto>;
+export type ScheduleListResponse = ApiEnvelope<ScheduleDto[]>;

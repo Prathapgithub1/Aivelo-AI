@@ -11,6 +11,8 @@ import { requestIdMiddleware } from './middleware/request-id.js';
 import type { CreateBrainstormingRouterOptions } from './modules/brainstorming/index.js';
 import type { CreateGenerationRouterOptions } from './modules/generation/index.js';
 import type { CreateInstagramRouterOptions } from './modules/instagram/index.js';
+import type { CreatePublishingRouterOptions } from './modules/publishing/index.js';
+import type { CreateSchedulingRouterOptions } from './modules/scheduling/index.js';
 import type { CreateStoryboardsRouterOptions } from './modules/storyboards/index.js';
 import type { CreateVideosRouterOptions } from './modules/videos/index.js';
 import type {
@@ -48,6 +50,10 @@ export interface CreateAppOptions {
   tokenEncryptionSecret?: CreateInstagramRouterOptions['tokenEncryptionSecret'];
   frontendBaseUrl?: CreateInstagramRouterOptions['frontendBaseUrl'];
   allowDevTunnelCallback?: CreateInstagramRouterOptions['allowDevTunnelCallback'];
+  publishingRepository?: CreatePublishingRouterOptions['publishingRepository'];
+  publishingDb?: CreatePublishingRouterOptions['db'];
+  schedulesRepository?: CreateSchedulingRouterOptions['schedulesRepository'];
+  schedulingDb?: CreateSchedulingRouterOptions['db'];
   recordEvent?: CreateBrainstormingRouterOptions['recordEvent'];
 }
 
@@ -131,6 +137,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
       tokenEncryptionSecret: options.tokenEncryptionSecret,
       frontendBaseUrl: options.frontendBaseUrl,
       allowDevTunnelCallback: options.allowDevTunnelCallback,
+      publishingRepository: options.publishingRepository,
+      publishingDb: options.publishingDb,
+      schedulesRepository: options.schedulesRepository,
+      schedulingDb: options.schedulingDb,
       recordEvent: options.recordEvent,
       logger,
     }),

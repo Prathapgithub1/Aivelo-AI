@@ -5,6 +5,8 @@ import { workerEnv } from './config/env.js';
 import { RemotionVideoRenderer } from './pipeline/render-video.js';
 import { validateRenderedVideo } from './pipeline/validate-output.js';
 import { createProcessorRegistry } from './processors/interfaces.js';
+import { PublishIntentPoller } from './processors/publish-processor.js';
+import { SchedulePoller } from './processors/schedule-processor.js';
 import { createDefaultArtifactUploader } from './storage/artifact-uploader.js';
 import {
   MongoJobConsumer,
@@ -27,6 +29,8 @@ export async function startWorker() {
   const logger = createLogger({ service: '@aivelo/worker', environment: workerEnv.NODE_ENV });
 
   let consumer: JobConsumer;
+  let publishPoller: PublishIntentPoller | null = null;
+  let schedulePoller: SchedulePoller | null = null;
   let closeDb: (() => Promise<void>) | null = null;
   let processors = createProcessorRegistry();
 
@@ -62,6 +66,7 @@ export async function startWorker() {
         (workerEnv.WORKER_VERIFY_DECODE === undefined && workerEnv.NODE_ENV === 'production'),
       validateOutput: validateRenderedVideo,
     });
+    const workerSecret = getWorkerSecret();
     consumer = new MongoJobConsumer({
       db,
       logger,
@@ -69,8 +74,25 @@ export async function startWorker() {
       leaseDurationMs: workerEnv.WORKER_LEASE_DURATION_MS,
       heartbeatIntervalMs: workerEnv.WORKER_HEARTBEAT_INTERVAL_MS,
       apiBaseUrl: workerEnv.API_BASE_URL,
-      workerSecret: getWorkerSecret(),
+      workerSecret,
     });
+    publishPoller = new PublishIntentPoller({
+      db,
+      logger,
+      apiBaseUrl: workerEnv.API_BASE_URL,
+      workerSecret,
+      pollIntervalMs: workerEnv.WORKER_POLL_INTERVAL_MS,
+    });
+    publishPoller.start();
+
+    schedulePoller = new SchedulePoller({
+      db,
+      logger,
+      apiBaseUrl: workerEnv.API_BASE_URL,
+      workerSecret,
+      pollIntervalMs: workerEnv.WORKER_POLL_INTERVAL_MS,
+    });
+    schedulePoller.start();
   } else {
     consumer = new PlaceholderJobConsumer(logger);
   }
@@ -89,15 +111,17 @@ export async function startWorker() {
     'Aivelo worker initialized.',
   );
 
-  return { consumer, processors, logger, closeDb };
+  return { consumer, publishPoller, schedulePoller, processors, logger, closeDb };
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   startWorker()
-    .then(({ consumer, logger, closeDb }) => {
+    .then(({ consumer, publishPoller, schedulePoller, logger, closeDb }) => {
       const shutdown = async (signal: string) => {
         logger.info({ signal }, 'Worker shutdown initiated.');
+        publishPoller?.stop();
+        schedulePoller?.stop();
         await consumer.stop();
         if (closeDb) await closeDb();
         process.exit(0);

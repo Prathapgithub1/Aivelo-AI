@@ -1,6 +1,6 @@
 # Aivelo — Project Status
 
-> **Last updated:** 2026-12-27  
+> **Last updated:** 2026-12-29  
 > **Release target:** Internal V1 (Founder & approved team members only)  
 > **Core flow:** `Idea → Storyboard → Video → Publish / Schedule`
 
@@ -25,11 +25,11 @@
 | **13** | Private AWS S3 Storage, Video Preview & Download | Phase 1 | ✅ Completed |
 | **14** | CI/CD, AWS Benchmarking & Phase 1 Deployment | Phase 1 | ⬜ Pending |
 | **15** | Instagram OAuth Connection & Token Security | Phase 2 | ✅ Completed *(awaiting Meta App keys in `.env`)* |
-| **16** | Immediate Instagram Publishing & Reconciliation | Phase 2 | ⬜ Pending |
-| **17** | Post Scheduling, Atomic Cancel/Claim & UI | Phase 2 | ⬜ Pending |
-| **18** | Internal V1 Verification & Release Sign-Off | Phase 3 | ⬜ Pending |
+| **16** | Immediate Instagram Publishing & Reconciliation | Phase 2 | ✅ Completed |
+| **17** | Post Scheduling, Atomic Cancel/Claim & UI | Phase 2 | ✅ Completed |
+| **18** | Internal V1 Verification & Release Sign-Off | Phase 3 | 🟡 Automated Complete *(manual gates pending)* |
 
-**Progress:** `14 / 18` features completed (`78%`)
+**Progress:** `16 / 18` features completed (`89%`)
 
 ---
 
@@ -136,7 +136,7 @@
 - [x] Build caption grouping formatter (max 2 lines, safe margins, display corrections separated from narration)
 - [x] Build timeline builder combining measured audio, word timings, transitions & animation cues (target 60–90s inclusive)
 
-### Feature 12 — Remotion Video Renderer & Output Validation `⬜ Pending`
+### Feature 12 — Remotion Video Renderer & Output Validation `✅ Completed`
 - [ ] Build minimal editorial visual system tokens in `apps/renderer` (phone-size readability, reserved caption zone)
 - [ ] Implement all 8 motion-graphics patterns: `TITLE_HOOK`, `LABELED_DIAGRAM`, `PROCESS_FLOW`, `COMPARISON`, `TIMELINE`, `CHART`, `STEP_SEQUENCE`, `TAKEAWAY`
 - [ ] Implement main explainer composition syncing narration, animations, transitions & `CaptionLayer`
@@ -145,7 +145,7 @@
 - [ ] Implement revision classification & artifact reuse (never overwrite latest good video on failure)
 - [ ] Produce 3 prototype videos (process, comparison, abstract) to validate ~200 ms sync & render latency
 
-### Feature 13 — Private AWS S3 Storage, Video Preview & Download `⬜ Pending`
+### Feature 13 — Private AWS S3 Storage, Video Preview & Download `✅ Completed`
 - [ ] Create `assets` and `videoVersions` MongoDB collections & indexes (metadata/object keys only, zero binaries in MongoDB)
 - [ ] Implement private AWS S3 adapter (owner/project/version-scoped keys, SHA-256 checksums, short-lived signed URLs)
 - [ ] Implement video & asset endpoints:
@@ -171,26 +171,26 @@
 - [x] Implement `POST /integrations/instagram/connections`, `GET /integrations/instagram/callback`, `GET /integrations/instagram/connection`, `DELETE /integrations/instagram/connection`
 - [x] Build Instagram connection & disconnect confirmation UI (warning about pending schedules)
 
-### Feature 16 — Immediate Instagram Publishing & Reconciliation *(Phase 2)* `⬜ Pending`
-- [ ] Create `publishIntents` collection with immutable payload (`videoVersionId`, asset hash, destination, caption)
-- [ ] Implement `POST /api/v1/projects/{projectId}/publish-intents` (`202 Accepted`, `Idempotency-Key`) and `GET /api/v1/publish-intents/{publishIntentId}`
-- [ ] Implement publishing worker (media ingestion URL, container polling, publish confirmation)
-- [ ] Implement `OUTCOME_UNKNOWN` guard (no blind retries) and `POST /api/v1/internal/v1/publish-intents/{publishIntentId}/reconcile`
-- [ ] Build Step 4 — Publish screen with confirmation modal, live status, permalink & token-expiry reconnect prompt
+### Feature 16 — Immediate Instagram Publishing & Reconciliation *(Phase 2)* `✅ Completed`
+- [x] Create `publishIntents` collection with immutable payload (`videoVersionId`, asset hash, destination, caption)
+- [x] Implement `POST /api/v1/projects/{projectId}/publish-intents` (`202 Accepted`, `Idempotency-Key`) and `GET /api/v1/publish-intents/{publishIntentId}`
+- [x] Implement publishing worker (media ingestion URL, container polling, publish confirmation)
+- [x] Implement `OUTCOME_UNKNOWN` guard (no blind retries) and `POST /api/v1/internal/v1/publish-intents/{publishIntentId}/reconcile`
+- [x] Build Step 4 — Publish screen with confirmation modal, live status, permalink & token-expiry reconnect prompt
 
-### Feature 17 — Post Scheduling, Atomic Cancel/Claim & UI *(Phase 2)* `⬜ Pending`
-- [ ] Create `schedules` collection (UTC `scheduledAt` + IANA `timezone`, due-worker index)
-- [ ] Implement `POST /projects/{projectId}/schedules`, `GET /schedules`, `GET /schedules/{scheduleId}`, `PATCH /schedules/{scheduleId}` (pre-claim only), `DELETE /schedules/{scheduleId}` (atomic cancel)
-- [ ] Implement due-schedule atomic worker claim, missed-window recovery policy (proposed 15 min), and pause-on-expiry
-- [ ] Build Schedule modal, `/scheduled` page, and live Phase 2 dashboard filters/derived status priority
+### Feature 17 — Post Scheduling, Atomic Cancel/Claim & UI *(Phase 2)* `✅ Completed`
+- [x] Create `schedules` collection (UTC `scheduledAt` + IANA `timezone`, due-worker index)
+- [x] Implement `POST /projects/{projectId}/schedules`, `GET /schedules`, `GET /schedules/{scheduleId}`, `PATCH /schedules/{scheduleId}` (pre-claim only), `DELETE /schedules/{scheduleId}` (atomic cancel)
+- [x] Implement due-schedule atomic worker claim, missed-window recovery policy (proposed 15 min), and pause-on-expiry
+- [x] Build Schedule modal, `/scheduled` page, and live Phase 2 dashboard filters/derived status priority
 
-### Feature 18 — Internal V1 Verification & Release Sign-Off *(Phase 3)* `⬜ Pending`
-- [ ] Evaluate 20+ representative topics across both Indian English voice presets (target ≥ 80% usable in ≤ 2 revisions, ≥ 95% generation success, ≤ 10 min median hands-on time, 60–90s duration)
-- [ ] Run two-user isolation & negative authorization suite across every resource & media URL
-- [ ] Run security/secret-leak audit (allowlist, session expiry, OAuth state, signed URL expiry, prompt injection)
-- [ ] Run worker restart, retry, failure-injection, cancellation & immutability tests
-- [ ] Run publishing reconciliation, scheduling timezone/DST & atomic cancel-vs-claim race tests
-- [ ] Complete accessibility/mobile QA, founder/team end-to-end runs, and internal V1 sign-off
+### Feature 18 — Internal V1 Verification & Release Sign-Off *(Phase 3)* `🟡 Automated Complete`
+- [ ] Evaluate 20+ representative topics across both Indian English voice presets (target ≥ 80% usable in ≤ 2 revisions, ≥ 95% generation success, ≤ 10 min median hands-on time, 60–90s duration) *(manual founder gate)*
+- [x] Run two-user isolation & negative authorization suite across every resource & media URL
+- [x] Run security/secret-leak audit (allowlist, session expiry, OAuth state, signed URL expiry, prompt injection) — fixed prod fail-closed guard in `storage.adapter.ts`
+- [x] Run worker restart, retry, failure-injection, cancellation & immutability tests
+- [x] Run publishing reconciliation, scheduling timezone/DST & atomic cancel-vs-claim race tests
+- [ ] Complete accessibility/mobile QA, founder/team end-to-end runs, and internal V1 sign-off *(see [docs/INTERNAL_V1_VERIFICATION.md](docs/INTERNAL_V1_VERIFICATION.md))*
 
 ---
 
@@ -208,6 +208,9 @@
 
 | Date | Update |
 |---|---|
+| 2026-12-29 | Completed **Feature 18 automated verification & audit** ([docs/INTERNAL_V1_VERIFICATION.md](docs/INTERNAL_V1_VERIFICATION.md)): full monorepo tests (`39/39` files, `235/235` tests) + `pnpm lint` (`0` errors), secret/dangerous-pattern scan clean, fixed prod fail-closed media signing secret in `storage.adapter.ts`, expanded `scheduling.test.ts` with full 4-route cross-user isolation + atomic cancel-vs-claim race test, fixed `PublishedPage` missing scheduled/published Reels, and aligned Feature 12/13 status headings. Remaining: manual 20-topic eval, Feature 14 AWS deploy, mobile/a11y QA, and `PARCEL_IDLE_TIMEOUT_SECONDS=60` prod setting. |
+| 2026-12-29 | Completed **Feature 17** (Post Scheduling, Atomic Cancel/Claim & UI): `schedules` repo/indexes (`idx_schedules_due_worker`), `POST /projects/:projectId/schedules`, `GET /schedules`, `GET /projects/:projectId/schedules`, `GET /schedules/:scheduleId`, pre-claim `PATCH /schedules/:scheduleId`, atomic `DELETE /schedules/:scheduleId`, `POST /internal/v1/schedules/:scheduleId/reconcile`, pause-on-Instagram-disconnect, `syncProjectDashboardStatus`, worker `SchedulePoller` (atomic claim, 15-min missed-window policy, pause-on-expiry), `ScheduleModal`, `/scheduled` (`ScheduledPage`), and `Schedule for later` on `PublishPage`. Next: **Feature 18** or **Feature 14**. |
+| 2026-12-29 | Completed **Feature 16** (Immediate Instagram Publishing & Reconciliation): `publishIntents` repo/indexes, `POST /projects/:projectId/publish-intents` (`202`, `Idempotency-Key`), `GET /publish-intents/:publishIntentId`, `POST /internal/v1/publish-intents/:publishIntentId/reconcile`, worker `MetaReelsPublisher` + `PublishIntentPoller` with `OUTCOME_UNKNOWN` guard, and **Step 4 Publish** UI (`PublishPage` + confirmation modal + `PublishedPage`). Next: **Feature 17** or **Feature 14**. |
 | 2026-12-27 | Completed **Feature 15** (Instagram OAuth Connection & Token Security): `oauthStates` (TTL) & `instagramConnections` (unique owner + partial unique `igUserId`) repositories, AES-256-GCM token encryption (`token-crypto.ts`), `HttpMetaOAuthProvider`, all 4 `/integrations/instagram/*` routes (`connections`, `callback`, `connection`, `DELETE connection`), and live Connect/Disconnect UI in `SettingsPage`, `InstagramSummaryCard`, and `AppLayout`. |
 | 2026-12-26 | Completed **Diagram-Driven Educational Video Style Upgrade** & Gemini schema fix: upgraded `STORYBOARD_SYSTEM_INSTRUCTION` & `SCENE_RESPONSE_SCHEMA` in `gemini.provider.ts` with structured diagram parameters (`diagramType`, `centerNode`, `nodes`, `connections`, `highlightLabel`, `chartLabels`, `chartValues`), removed nested `minItems`/`maxItems` constraints to prevent Gemini 400 `INVALID_ARGUMENT` state-limit errors, and upgraded `@aivelo/renderer` (`ProcessFlowScene`, `LabeledDiagramScene`, `StepSequenceScene`, `TimelineScene`, `extractDiagramSpec`) with animated SVG connectors and active-step highlights. Verified `@aivelo/api` (`78/78`), `@aivelo/renderer` (`9/9`), and live Gemini storyboard generation (`6` scenes). |
 | 2026-12-05 | Completed **Feature 01** (Local monorepo setup & tooling). |

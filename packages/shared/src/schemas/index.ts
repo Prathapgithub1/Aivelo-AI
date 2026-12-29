@@ -350,3 +350,99 @@ export const registerVideoArtifactSchema = z
     title: z.string().trim().min(1).max(120),
   })
   .strict();
+
+export const publishIntentIdParamsSchema = z.object({
+  publishIntentId: z.string().trim().min(1, 'Publish intent ID is required.'),
+});
+
+export const createPublishIntentSchema = z
+  .object({
+    videoVersionId: z.string().trim().min(1, 'Approved video version ID is required.'),
+    caption: z.string().trim().max(2200, 'Instagram caption cannot exceed 2,200 characters.'),
+  })
+  .strict();
+
+export const reconcilePublishIntentSchema = z
+  .object({
+    claimId: z.string().trim().min(1).max(120),
+    status: z.enum(['PUBLISHING', 'PUBLISHED', 'FAILED', 'OUTCOME_UNKNOWN']),
+    igContainerId: z.string().trim().min(1).max(120).nullable().optional(),
+    igMediaId: z.string().trim().min(1).max(120).nullable().optional(),
+    permalink: z.string().url().max(500).nullable().optional(),
+    error: z
+      .object({
+        code: z.string().trim().min(1).max(60),
+        message: z.string().trim().min(1).max(400),
+        retryable: z.boolean(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+export const scheduleIdParamsSchema = z.object({
+  scheduleId: z.string().trim().min(1, 'Schedule ID is required.'),
+});
+
+export const createScheduleSchema = z
+  .object({
+    videoVersionId: z.string().trim().min(1, 'Approved video version ID is required.'),
+    caption: z.string().trim().max(2200, 'Instagram caption cannot exceed 2,200 characters.'),
+    scheduledAt: z
+      .string()
+      .trim()
+      .refine((val) => !Number.isNaN(Date.parse(val)), 'scheduledAt must be a valid ISO-8601 date-time.'),
+    timezone: z
+      .string()
+      .trim()
+      .min(1, 'Timezone is required.')
+      .refine((tz) => isValidIanaTimezone(tz), 'Invalid IANA timezone identifier.'),
+  })
+  .strict();
+
+export const updateScheduleSchema = z
+  .object({
+    caption: z
+      .string()
+      .trim()
+      .max(2200, 'Instagram caption cannot exceed 2,200 characters.')
+      .optional(),
+    scheduledAt: z
+      .string()
+      .trim()
+      .refine((val) => !Number.isNaN(Date.parse(val)), 'scheduledAt must be a valid ISO-8601 date-time.')
+      .optional(),
+    timezone: z
+      .string()
+      .trim()
+      .min(1, 'Timezone is required.')
+      .refine((tz) => isValidIanaTimezone(tz), 'Invalid IANA timezone identifier.')
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.caption !== undefined || data.scheduledAt !== undefined || data.timezone !== undefined,
+    { message: 'At least one field (scheduledAt, timezone, or caption) must be provided.' },
+  );
+
+export const reconcileScheduleSchema = z
+  .object({
+    claimId: z.string().trim().min(1).max(120),
+    status: z.enum(['PUBLISHING', 'PUBLISHED', 'FAILED', 'OUTCOME_UNKNOWN', 'PAUSED']),
+    igContainerId: z.string().trim().min(1).max(120).nullable().optional(),
+    igMediaId: z.string().trim().min(1).max(120).nullable().optional(),
+    permalink: z.string().url().max(500).nullable().optional(),
+    pausedReason: z.string().trim().min(1).max(400).nullable().optional(),
+    error: z
+      .object({
+        code: z.string().trim().min(1).max(60),
+        message: z.string().trim().min(1).max(400),
+        retryable: z.boolean(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+  })
+  .strict();

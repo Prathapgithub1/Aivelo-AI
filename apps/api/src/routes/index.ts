@@ -26,6 +26,14 @@ import {
   createInstagramRouter,
   type CreateInstagramRouterOptions,
 } from '../modules/instagram/index.js';
+import {
+  createPublishingRouter,
+  type CreatePublishingRouterOptions,
+} from '../modules/publishing/index.js';
+import {
+  createSchedulingRouter,
+  type CreateSchedulingRouterOptions,
+} from '../modules/scheduling/index.js';
 import { healthRouter } from './health.route.js';
 import { createMeRouter } from './me.route.js';
 
@@ -53,6 +61,10 @@ export interface CreateApiRouterOptions extends RequireAuthOptions {
   tokenEncryptionSecret?: CreateInstagramRouterOptions['tokenEncryptionSecret'];
   frontendBaseUrl?: CreateInstagramRouterOptions['frontendBaseUrl'];
   allowDevTunnelCallback?: CreateInstagramRouterOptions['allowDevTunnelCallback'];
+  publishingRepository?: CreatePublishingRouterOptions['publishingRepository'];
+  publishingDb?: CreatePublishingRouterOptions['db'];
+  schedulesRepository?: CreateSchedulingRouterOptions['schedulesRepository'];
+  schedulingDb?: CreateSchedulingRouterOptions['db'];
   recordEvent?: CreateBrainstormingRouterOptions['recordEvent'];
   logger?: CreateBrainstormingRouterOptions['logger'];
 }
@@ -146,6 +158,44 @@ export function createApiRouter(options: CreateApiRouterOptions = {}): ExpressRo
       tokenEncryptionSecret: options.tokenEncryptionSecret,
       frontendBaseUrl: options.frontendBaseUrl,
       allowDevTunnelCallback: options.allowDevTunnelCallback,
+      schedulesRepository: options.schedulesRepository,
+      recordEvent: options.recordEvent,
+    }),
+  );
+
+  router.use(
+    createPublishingRouter({
+      auth: options.auth,
+      allowedEmails: options.allowedEmails,
+      logger: options.logger,
+      projectsRepository: options.projectsRepository,
+      videosRepository: options.videosRepository,
+      instagramRepository: options.instagramRepository,
+      publishingRepository: options.publishingRepository,
+      schedulesRepository: options.schedulesRepository,
+      db: options.publishingDb,
+      idempotencyService: options.idempotencyService,
+      jobDispatcher: options.jobDispatcher,
+      workerServiceSecret: options.workerServiceSecret,
+      recordEvent: options.recordEvent,
+    }),
+  );
+
+  router.use(
+    createSchedulingRouter({
+      auth: options.auth,
+      allowedEmails: options.allowedEmails,
+      logger: options.logger,
+      projectsRepository: options.projectsRepository,
+      videosRepository: options.videosRepository,
+      instagramRepository: options.instagramRepository,
+      publishingRepository: options.publishingRepository,
+      schedulesRepository: options.schedulesRepository,
+      assetsRepository: options.assetsRepository,
+      storageAdapter: options.storageAdapter,
+      db: options.schedulingDb,
+      idempotencyService: options.idempotencyService,
+      workerServiceSecret: options.workerServiceSecret,
       recordEvent: options.recordEvent,
     }),
   );
