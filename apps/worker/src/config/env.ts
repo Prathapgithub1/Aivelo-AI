@@ -26,6 +26,7 @@ const workerEnvSchema = z.object({
   REMOTION_CONCURRENCY: z.coerce.number().int().min(1).max(16).optional(),
   REMOTION_BROWSER_EXECUTABLE: z.string().optional(),
   RENDERER_ENTRY_POINT: z.string().optional(),
+  RENDERER_URL: z.string().url().default('http://localhost:5050'),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
   DEEPGRAM_API_KEY: z.string().optional(),

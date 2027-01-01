@@ -365,4 +365,91 @@ describe('Feature 11 — Deepgram TTS, STT Timing, Captions & Timeline', () => {
       }
     }
   });
+
+  it('splits oversized single tokens (>34 chars) and resolves identical-timestamp overlaps', () => {
+    const cues = buildCaptionCues(
+      [
+        {
+          word: 'superlonghyphenatedcompoundidentifiername',
+          spokenWord: 'superlonghyphenatedcompoundidentifiername',
+          startSeconds: 1.0,
+          endSeconds: 1.05,
+          matched: true,
+        },
+        {
+          word: 'next.',
+          spokenWord: 'next.',
+          startSeconds: 1.0,
+          endSeconds: 1.2,
+          matched: true,
+        },
+        {
+          word: 'second',
+          spokenWord: 'second',
+          startSeconds: 1.0,
+          endSeconds: 1.3,
+          matched: true,
+        },
+      ],
+      [
+        { sceneNumber: 1, wordCount: 2 },
+        { sceneNumber: 2, wordCount: 1 },
+      ],
+    );
+
+    expect(cues.length).toBe(2);
+    for (const cue of cues) {
+      expect(cue.lines.length).toBeLessThanOrEqual(2);
+      for (const line of cue.lines) {
+        expect(line.length).toBeLessThanOrEqual(34);
+      }
+      expect(cue.endSeconds).toBeGreaterThan(cue.startSeconds);
+    }
+    expect(cues[0]!.endSeconds).toBeLessThanOrEqual(cues[1]!.startSeconds);
+  });
+
+  it('clamps caption cues that overshoot measuredDurationSeconds in buildTimelineManifest', () => {
+    const manifest = buildPreparedSceneManifest({
+      projectId: 'prj_clamp',
+      storyboardVersionId: 'sbv_clamp',
+      version: 1,
+      title: 'Clamp Test',
+      language: 'en',
+      voicePresetId: 'voice_indian_english_male',
+      scenes: [
+        {
+          sceneId: 's1',
+          sceneNumber: 1,
+          heading: 'Hook',
+          narration: 'Hello world.',
+          estimatedDurationSeconds: 65,
+          visual: { pattern: VisualPattern.TITLE_HOOK, description: 'Hook', parameters: {} },
+          animationCues: ['Fade in'],
+        },
+      ],
+    });
+
+    const timeline = buildTimelineManifest({
+      manifest,
+      timedWords: [
+        { word: 'Hello', spokenWord: 'Hello', startSeconds: 65.0, endSeconds: 66.0, matched: true },
+        { word: 'world.', spokenWord: 'world.', startSeconds: 66.1, endSeconds: 68.67, matched: true },
+      ],
+      captions: [
+        {
+          index: 1,
+          lines: ['Hello world.'],
+          text: 'Hello world.',
+          startSeconds: 65.0,
+          endSeconds: 68.67,
+          sceneNumber: 1,
+        },
+      ],
+      mismatches: [],
+      measuredDurationSeconds: 66.87,
+    });
+
+    expect(timeline.durationSeconds).toBe(66.87);
+    expect(timeline.captions[0]!.endSeconds).toBeLessThanOrEqual(66.87);
+  });
 });

@@ -1,4 +1,9 @@
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  KineticCameraRig,
+  resolveActiveNodeIndex,
+  WhiteboardUnderline,
+} from '../../components/MotionPrimitives.js';
 import { EDITORIAL_THEME } from '../../theme.js';
 import { extractDiagramSpec, truncateAtWord } from '../content.js';
 import type { SceneVisualProps } from '../title-hook/TitleHookScene.js';
@@ -10,6 +15,7 @@ export function StepSequenceScene({
   animationCues,
   parameters = {},
   durationInFrames,
+  captions,
 }: SceneVisualProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -24,18 +30,23 @@ export function StepSequenceScene({
   );
   const steps = spec.nodes;
   const stepGap = Math.max(10, Math.floor((durationInFrames * 0.56) / Math.max(1, steps.length)));
-  const activeIdx = Math.min(
-    steps.length - 1,
-    Math.floor(
-      interpolate(frame, [10, Math.max(24, durationInFrames * 0.85)], [0, steps.length - 0.01], {
-        extrapolateLeft: 'clamp',
-        extrapolateRight: 'clamp',
-      }),
-    ),
-  );
+  const activeIdx = resolveActiveNodeIndex({
+    nodes: steps,
+    frame,
+    fps,
+    durationInFrames,
+    captions,
+    startDelayFrames: 10,
+  });
 
   return (
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 32 }}>
+    <KineticCameraRig
+      frame={frame}
+      durationInFrames={durationInFrames}
+      activeIndex={activeIdx}
+      totalCount={steps.length}
+    >
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 32 }}>
       <div style={{ textAlign: 'center' }}>
         <span
           style={{
@@ -63,6 +74,7 @@ export function StepSequenceScene({
         >
           {truncateAtWord(heading, 52)}
         </h2>
+        <WhiteboardUnderline frame={frame} delay={6} width={180} />
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24, position: 'relative' }}>
@@ -179,6 +191,7 @@ export function StepSequenceScene({
           {spec.highlightLabel}
         </div>
       ) : null}
-    </div>
+      </div>
+    </KineticCameraRig>
   );
 }

@@ -1,4 +1,5 @@
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { WhiteboardUnderline } from '../../components/MotionPrimitives.js';
 import { EDITORIAL_THEME } from '../../theme.js';
 import { extractPhrases, splitIntoSentences, truncateAtWord } from '../content.js';
 import type { SceneVisualProps } from '../title-hook/TitleHookScene.js';
@@ -67,6 +68,8 @@ export function TakeawayScene({ heading, description, narration, animationCues }
       >
         &ldquo;{truncateAtWord(takeawayLine, 160)}&rdquo;
       </p>
+
+      <WhiteboardUnderline frame={frame} delay={12} width={220} color="rgba(255, 255, 255, 0.72)" />
 
       {highlights.length > 0 ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 44 }}>

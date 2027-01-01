@@ -6,21 +6,27 @@
   "description": "Aivelo Remotion programmatic video renderer (9:16, 1080x1920, 30 FPS)",
   "scripts": {
     "dev": "remotion studio src/index.ts",
-    "build": "tsc --noEmit -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "serve": "tsx watch src/server.ts",
+    "build": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.server.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
     "test": "vitest run"
   },
   "dependencies": {
     "@aivelo/shared": "workspace:*",
-    "@remotion/cli": "^4.0.250",
+    "@remotion/bundler": "4.0.548",
+    "@remotion/cli": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "dotenv": "^16.4.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "remotion": "^4.0.250"
+    "remotion": "4.0.548"
   },
   "devDependencies": {
     "@aivelo/config": "workspace:*",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
+    "tsx": "^4.19.3",
     "typescript": "^5.7.3",
     "vitest": "^3.0.5"
   }

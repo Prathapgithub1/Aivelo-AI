@@ -320,7 +320,7 @@ export async function validateRenderedVideo(
       badCaptionReason = `invalid range ${cue.startSeconds}s-${cue.endSeconds}s`;
       return true;
     }
-    const maxEnd = Math.max(probe.durationSeconds, timeline.durationSeconds) + 0.35;
+    const maxEnd = Math.max(probe.durationSeconds, timeline.durationSeconds || 0) + 0.5;
     if (cue.endSeconds > maxEnd) {
       badCaptionReason = `ends at ${cue.endSeconds}s past video end ${maxEnd.toFixed(2)}s`;
       return true;

@@ -1,4 +1,8 @@
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  WhiteboardUnderline,
+  type RelativeCaptionCue,
+} from '../../components/MotionPrimitives.js';
 import { EDITORIAL_THEME } from '../../theme.js';
 import { splitIntoSentences, truncateAtWord } from '../content.js';
 
@@ -9,9 +13,16 @@ export interface SceneVisualProps {
   animationCues: string[];
   parameters?: Record<string, string | number | boolean>;
   durationInFrames: number;
+  captions?: RelativeCaptionCue[];
+  illustrationDataUri?: string | null;
 }
 
-export function TitleHookScene({ heading, description, narration }: SceneVisualProps) {
+export function TitleHookScene({
+  heading,
+  description,
+  narration,
+  illustrationDataUri,
+}: SceneVisualProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -30,6 +41,78 @@ export function TitleHookScene({ heading, description, narration }: SceneVisualP
     sentences[0] || description || 'Watch this quick visual breakdown.',
     130,
   );
+
+  if (illustrationDataUri) {
+    const words = heading.trim().split(/\s+/);
+    const accentWord = words.length > 1 ? words.pop()! : '';
+    const leadingWords = words.join(' ');
+
+    return (
+      <div
+        style={{
+          width: '100%',
+          textAlign: 'center',
+          padding: '28px 16px',
+          transform: `translateY(${(1 - cardProgress) * 32}px) scale(${0.95 + cardProgress * 0.05})`,
+          opacity: cardProgress,
+        }}
+      >
+        <h1
+          style={{
+            margin: 0,
+            fontSize: EDITORIAL_THEME.type.hero + 10,
+            lineHeight: 1.08,
+            fontWeight: 900,
+            letterSpacing: '-0.03em',
+            color: EDITORIAL_THEME.colors.white,
+            textShadow: '0 8px 28px rgba(0, 0, 0, 0.58)',
+          }}
+        >
+          {leadingWords ? <span>{leadingWords} </span> : null}
+          {accentWord ? (
+            <span
+              style={{
+                display: 'block',
+                fontSize: EDITORIAL_THEME.type.hero + 26,
+                color: '#FFD13B',
+                marginTop: 6,
+                textShadow: '0 10px 32px rgba(0, 0, 0, 0.65)',
+              }}
+            >
+              {accentWord}
+            </span>
+          ) : null}
+        </h1>
+
+        <WhiteboardUnderline frame={frame} delay={8} width={320} color="#F97316" />
+
+        <div
+          style={{
+            marginTop: 32,
+            display: 'inline-block',
+            padding: '16px 28px',
+            borderRadius: 24,
+            backgroundColor: 'rgba(15, 18, 28, 0.52)',
+            border: '1.5px solid rgba(255, 255, 255, 0.18)',
+            opacity: subOpacity,
+            transform: `translateY(${subY}px)`,
+          }}
+        >
+          <p
+            style={{
+              margin: 0,
+              fontSize: EDITORIAL_THEME.type.bodyLarge - 2,
+              lineHeight: 1.38,
+              fontWeight: 600,
+              color: 'rgba(255, 255, 255, 0.94)',
+            }}
+          >
+            {hookSubtitle}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -86,16 +169,9 @@ export function TitleHookScene({ heading, description, narration }: SceneVisualP
         {heading}
       </h1>
 
-      <div
-        style={{
-          width: 120,
-          height: 8,
-          borderRadius: 999,
-          background: `linear-gradient(90deg, ${EDITORIAL_THEME.colors.accentDeep}, ${EDITORIAL_THEME.colors.accentLight})`,
-          margin: '40px auto',
-          transform: `scaleX(${cardProgress})`,
-        }}
-      />
+      <WhiteboardUnderline frame={frame} delay={8} width={220} />
+
+      <div style={{ height: 24 }} />
 
       <p
         style={{

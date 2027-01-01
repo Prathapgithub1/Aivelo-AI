@@ -1,4 +1,10 @@
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  KineticCameraRig,
+  resolveActiveNodeIndex,
+  WhiteboardUnderline,
+  WhiteboardVerticalFlow,
+} from '../../components/MotionPrimitives.js';
 import { EDITORIAL_THEME } from '../../theme.js';
 import { extractDiagramSpec, truncateAtWord } from '../content.js';
 import type { SceneVisualProps } from '../title-hook/TitleHookScene.js';
@@ -10,6 +16,7 @@ export function ProcessFlowScene({
   animationCues,
   parameters = {},
   durationInFrames,
+  captions,
 }: SceneVisualProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -24,46 +31,52 @@ export function ProcessFlowScene({
   );
   const steps = spec.nodes;
   const stepGap = Math.max(10, Math.floor((durationInFrames * 0.56) / Math.max(1, steps.length)));
-  const activeIdx = Math.min(
-    steps.length - 1,
-    Math.floor(
-      interpolate(frame, [10, Math.max(24, durationInFrames * 0.85)], [0, steps.length - 0.01], {
-        extrapolateLeft: 'clamp',
-        extrapolateRight: 'clamp',
-      }),
-    ),
-  );
+  const activeIdx = resolveActiveNodeIndex({
+    nodes: steps,
+    frame,
+    fps,
+    durationInFrames,
+    captions,
+    startDelayFrames: 10,
+  });
 
   return (
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ textAlign: 'center', marginBottom: 10 }}>
-        <span
-          style={{
-            display: 'inline-block',
-            padding: '6px 18px',
-            borderRadius: 999,
-            backgroundColor: EDITORIAL_THEME.colors.tint,
-            color: EDITORIAL_THEME.colors.accentDeep,
-            fontSize: EDITORIAL_THEME.type.kicker - 2,
-            fontWeight: 800,
-            textTransform: 'uppercase',
-            letterSpacing: '0.07em',
-          }}
-        >
-          Process Flow · Step {activeIdx + 1}/{steps.length}
-        </span>
-        <h2
-          style={{
-            margin: '12px 0 0 0',
-            fontSize: EDITORIAL_THEME.type.headline - 10,
-            fontWeight: 800,
-            lineHeight: 1.18,
-            color: EDITORIAL_THEME.colors.ink,
-          }}
-        >
-          {truncateAtWord(heading, 52)}
-        </h2>
-      </div>
+    <KineticCameraRig
+      frame={frame}
+      durationInFrames={durationInFrames}
+      activeIndex={activeIdx}
+      totalCount={steps.length}
+    >
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ textAlign: 'center', marginBottom: 10 }}>
+          <span
+            style={{
+              display: 'inline-block',
+              padding: '6px 18px',
+              borderRadius: 999,
+              backgroundColor: EDITORIAL_THEME.colors.tint,
+              color: EDITORIAL_THEME.colors.accentDeep,
+              fontSize: EDITORIAL_THEME.type.kicker - 2,
+              fontWeight: 800,
+              textTransform: 'uppercase',
+              letterSpacing: '0.07em',
+            }}
+          >
+            Process Flow · Step {activeIdx + 1}/{steps.length}
+          </span>
+          <h2
+            style={{
+              margin: '12px 0 0 0',
+              fontSize: EDITORIAL_THEME.type.headline - 10,
+              fontWeight: 800,
+              lineHeight: 1.18,
+              color: EDITORIAL_THEME.colors.ink,
+            }}
+          >
+            {truncateAtWord(heading, 52)}
+          </h2>
+          <WhiteboardUnderline frame={frame} delay={6} width={180} />
+        </div>
 
       {steps.map((step, idx) => {
         const delay = 6 + idx * stepGap;
@@ -74,10 +87,6 @@ export function ProcessFlowScene({
         });
         const isLast = idx === steps.length - 1;
         const isActive = idx === activeIdx;
-        const arrowDraw = interpolate(frame, [delay + 6, delay + 20], [0, 1], {
-          extrapolateLeft: 'clamp',
-          extrapolateRight: 'clamp',
-        });
         const edgeLabel = spec.connections[idx];
 
         return (
@@ -139,63 +148,18 @@ export function ProcessFlowScene({
             </div>
 
             {!isLast ? (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 14,
-                  height: 46,
-                  opacity: arrowDraw,
-                }}
-              >
-                <svg width="44" height="46" viewBox="0 0 44 52" fill="none">
-                  <line
-                    x1="22"
-                    y1="2"
-                    x2="22"
-                    y2="40"
-                    stroke={EDITORIAL_THEME.colors.accent}
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeDasharray="40"
-                    strokeDashoffset={40 * (1 - arrowDraw)}
-                  />
-                  <path
-                    d="M12 31 L22 43 L32 31"
-                    stroke={EDITORIAL_THEME.colors.accent}
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  {arrowDraw < 0.9 ? (
-                    <circle
-                      cx="22"
-                      cy={6 + arrowDraw * 30}
-                      r="5"
-                      fill={EDITORIAL_THEME.colors.accentDeep}
-                    />
-                  ) : null}
-                </svg>
-                {edgeLabel ? (
-                  <span
-                    style={{
-                      padding: '6px 16px',
-                      borderRadius: 999,
-                      backgroundColor: EDITORIAL_THEME.colors.tint,
-                      color: EDITORIAL_THEME.colors.accentDeep,
-                      fontSize: EDITORIAL_THEME.type.kicker - 2,
-                      fontWeight: 700,
-                    }}
-                  >
-                    {edgeLabel}
-                  </span>
-                ) : null}
-              </div>
+              <WhiteboardVerticalFlow
+                frame={frame}
+                fps={fps}
+                delay={delay + 6}
+                isActive={isActive}
+                label={edgeLabel}
+              />
             ) : null}
           </div>
         );
       })}
-    </div>
+      </div>
+    </KineticCameraRig>
   );
 }

@@ -1,4 +1,8 @@
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  KineticCameraRig,
+  resolveActiveNodeIndex,
+} from '../../components/MotionPrimitives.js';
 import { EDITORIAL_THEME } from '../../theme.js';
 import { extractDiagramSpec } from '../content.js';
 import type { SceneVisualProps } from '../title-hook/TitleHookScene.js';
@@ -10,6 +14,7 @@ export function LabeledDiagramScene({
   animationCues,
   parameters = {},
   durationInFrames,
+  captions,
 }: SceneVisualProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -27,22 +32,27 @@ export function LabeledDiagramScene({
 
   const coreSpring = spring({ frame, fps, config: { damping: 18, stiffness: 120 } });
   const stepGap = Math.max(10, Math.floor((durationInFrames * 0.55) / Math.max(1, items.length)));
-  const activeIdx = Math.min(
-    items.length - 1,
-    Math.floor(
-      interpolate(frame, [14, Math.max(26, durationInFrames * 0.85)], [0, items.length - 0.01], {
-        extrapolateLeft: 'clamp',
-        extrapolateRight: 'clamp',
-      }),
-    ),
-  );
+  const activeIdx = resolveActiveNodeIndex({
+    nodes: items,
+    frame,
+    fps,
+    durationInFrames,
+    captions,
+    startDelayFrames: 14,
+  });
   const lineProgress = interpolate(frame, [6, 36], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
 
   return (
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 32 }}>
+    <KineticCameraRig
+      frame={frame}
+      durationInFrames={durationInFrames}
+      activeIndex={activeIdx}
+      totalCount={items.length}
+    >
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 32 }}>
       <div
         style={{
           borderRadius: EDITORIAL_THEME.spacing.cardRadius,
@@ -218,6 +228,7 @@ export function LabeledDiagramScene({
           {spec.highlightLabel}
         </div>
       ) : null}
-    </div>
+      </div>
+    </KineticCameraRig>
   );
 }

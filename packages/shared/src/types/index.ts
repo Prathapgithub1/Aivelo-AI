@@ -310,6 +310,7 @@ export interface PreparedSceneDto {
   pronunciationText: string;
   visualDescription: string;
   animationCues: string[];
+  illustrationDataUri?: string | null;
   targetDurationSeconds: number;
   wordCount: number;
 }

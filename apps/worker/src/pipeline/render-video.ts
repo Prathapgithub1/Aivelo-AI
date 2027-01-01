@@ -3,7 +3,6 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   VIDEO_SPECS,
   type PreparedSceneManifestDto,
@@ -29,8 +28,6 @@ export function resolveRenderDimensions(
 ): RenderDimensions {
   switch (preset) {
     case '480p':
-      // Exact even-integer 9:16 scale for 1080x1920: 1080*(5/12)=450, 1920*(5/12)=800.
-      // (854/1920 yields 480.375, which Remotion's stitchFramesToVideo rejects.)
       return { preset: '480p', width: 450, height: 800, scale: 5 / 12 };
     case '540p':
       return { preset: '540p', width: 540, height: 960, scale: 0.5 };
@@ -49,13 +46,14 @@ export function resolveRenderDimensions(
 
 /**
  * Picks a memory-safe Chromium concurrency for Remotion rendering.
- * Too many concurrent tabs on low-RAM laptops thrash memory and slow rendering.
  */
-export function resolveRenderConcurrency(options: {
-  explicitConcurrency?: number;
-  cpuCount?: number;
-  freeMemBytes?: number;
-} = {}): number {
+export function resolveRenderConcurrency(
+  options: {
+    explicitConcurrency?: number;
+    cpuCount?: number;
+    freeMemBytes?: number;
+  } = {},
+): number {
   if (
     typeof options.explicitConcurrency === 'number' &&
     Number.isInteger(options.explicitConcurrency) &&
@@ -86,52 +84,6 @@ export interface RenderVideoRequest {
 
 export interface VideoRenderer {
   render(input: RenderVideoRequest): Promise<RenderedVideoArtifactDto>;
-}
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_RENDERER_ENTRY = path.resolve(currentDir, '../../../renderer/src/index.ts');
-const EXPLAINER_COMPOSITION_ID = 'AiveloExplainer';
-
-let cachedServeUrlPromise: Promise<string> | null = null;
-
-async function getBundleServeUrl(entryPoint: string): Promise<string> {
-  if (!cachedServeUrlPromise) {
-    cachedServeUrlPromise = (async () => {
-      const { bundle } = await import('@remotion/bundler');
-      let lastBucket = -1;
-      return bundle({
-        entryPoint,
-        // apps/renderer/src uses ESM `.js` relative imports for TypeScript files.
-        webpackOverride: (config) => ({
-          ...config,
-          resolve: {
-            ...config.resolve,
-            extensionAlias: {
-              ...config.resolve?.extensionAlias,
-              '.js': ['.ts', '.tsx', '.js'],
-              '.jsx': ['.tsx', '.jsx'],
-            },
-          },
-        }),
-        onProgress: (progress) => {
-          const bucket = Math.floor(progress / 25) * 25;
-          if (bucket > lastBucket && bucket > 0) {
-            lastBucket = bucket;
-            console.info(`[worker] Remotion bundle progress: ${bucket}%`);
-          }
-        },
-      });
-    })().catch((err) => {
-      cachedServeUrlPromise = null;
-      throw err;
-    });
-  }
-  return cachedServeUrlPromise;
-}
-
-async function computeFileSha256(filePath: string): Promise<string> {
-  const data = await fs.readFile(filePath);
-  return crypto.createHash('sha256').update(data).digest('hex');
 }
 
 function parseSingleByteRange(
@@ -243,203 +195,154 @@ export async function startTempAudioServer(
   };
 }
 
-export class RemotionVideoRenderer implements VideoRenderer {
-  private readonly entryPoint: string;
+export interface HttpVideoRendererOptions {
+  rendererUrl: string;
+  workerSecret: string;
+  artifactsRootDir?: string;
+  outputPreset?: RenderOutputPreset;
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * Calls the standalone @aivelo/renderer HTTP service so @aivelo/worker stays
+ * completely decoupled from Remotion, React, Chromium, and FFmpeg dependencies.
+ */
+export class HttpVideoRenderer implements VideoRenderer {
+  private readonly rendererUrl: string;
+  private readonly workerSecret: string;
   private readonly defaultArtifactsRoot: string;
   private readonly defaultOutputPreset: RenderOutputPreset;
+  private readonly fetchImpl: typeof fetch;
 
-  constructor(options: {
-    entryPoint?: string;
-    artifactsRootDir?: string;
-    outputPreset?: RenderOutputPreset;
-  } = {}) {
-    this.entryPoint =
-      options.entryPoint?.trim() ||
-      process.env.RENDERER_ENTRY_POINT?.trim() ||
-      DEFAULT_RENDERER_ENTRY;
+  constructor(options: HttpVideoRendererOptions) {
+    this.rendererUrl = options.rendererUrl.replace(/\/+$/, '');
+    this.workerSecret = options.workerSecret;
     this.defaultArtifactsRoot =
       options.artifactsRootDir ?? path.join(os.tmpdir(), 'aivelo-renders');
     this.defaultOutputPreset =
       options.outputPreset ??
       (process.env.REMOTION_OUTPUT_PRESET as RenderOutputPreset | undefined) ??
       '1080p';
+    this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
   async render(input: RenderVideoRequest): Promise<RenderedVideoArtifactDto> {
     const rootDir = input.artifactsRootDir ?? this.defaultArtifactsRoot;
-    // Versioned path per jobId so failed renders NEVER overwrite a prior good MP4.
     const outputDir = path.join(rootDir, input.projectId, input.jobId);
     await fs.mkdir(outputDir, { recursive: true });
 
-    const tmpOutputPath = path.join(outputDir, 'video.tmp.mp4');
     const outputPath = path.join(outputDir, 'video.mp4');
-    const tmpThumbPath = path.join(outputDir, 'thumbnail.tmp.png');
     const thumbnailPath = path.join(outputDir, 'thumbnail.png');
 
-    const audioServer =
-      input.audioBuffer && input.audioBuffer.byteLength > 0
-        ? await startTempAudioServer(input.audioBuffer)
-        : null;
-
+    const controller = new AbortController();
     let abortListener: (() => void) | null = null;
     let cancelPollTimer: ReturnType<typeof setInterval> | null = null;
+    let progressPollTimer: ReturnType<typeof setInterval> | null = null;
+
+    if (input.signal) {
+      if (input.signal.aborted) {
+        controller.abort();
+      } else {
+        abortListener = () => controller.abort();
+        input.signal.addEventListener('abort', abortListener, { once: true });
+      }
+    }
+
+    if (input.isCancelled) {
+      cancelPollTimer = setInterval(() => {
+        void Promise.resolve(input.isCancelled?.())
+          .then((shouldCancel) => {
+            if (shouldCancel) controller.abort();
+          })
+          .catch(() => undefined);
+      }, 1_500);
+    }
+
+    if (input.onProgress) {
+      progressPollTimer = setInterval(() => {
+        void this.fetchImpl(`${this.rendererUrl}/render/${encodeURIComponent(input.jobId)}/progress`)
+          .then(async (r) => {
+            if (!r.ok) return;
+            const json = (await r.json()) as { data?: { progressPercent?: number | null } };
+            if (typeof json.data?.progressPercent === 'number') {
+              input.onProgress?.(json.data.progressPercent);
+            }
+          })
+          .catch(() => undefined);
+      }, 2_000);
+    }
 
     try {
-      const bundleStart = Date.now();
-      const serveUrl = await getBundleServeUrl(this.entryPoint);
-      console.info(
-        `[worker] Remotion bundle ready in ${((Date.now() - bundleStart) / 1000).toFixed(1)}s`,
-      );
-      const { makeCancelSignal, renderMedia, renderStill, selectComposition } = await import(
-        '@remotion/renderer'
-      );
+      input.onProgress?.(5);
+      const response = await this.fetchImpl(`${this.rendererUrl}/render`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-worker-secret': this.workerSecret,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          projectId: input.projectId,
+          jobId: input.jobId,
+          manifest: input.manifest,
+          timeline: input.timeline,
+          audioBase64: input.audioBuffer ? input.audioBuffer.toString('base64') : null,
+          outputPreset: input.outputPreset ?? this.defaultOutputPreset,
+        }),
+      });
 
-      const { cancelSignal, cancel } = makeCancelSignal();
-
-      if (input.signal) {
-        if (input.signal.aborted) {
-          cancel();
-        } else {
-          abortListener = () => cancel();
-          input.signal.addEventListener('abort', abortListener, { once: true });
-        }
+      if (!response.ok) {
+        const text = await response.text().catch(() => '');
+        throw new Error(`Renderer service failed with HTTP ${response.status}: ${text}`);
       }
 
-      if (input.isCancelled) {
-        cancelPollTimer = setInterval(() => {
-          void Promise.resolve(input.isCancelled?.())
-            .then((shouldCancel) => {
-              if (shouldCancel) cancel();
-            })
-            .catch(() => undefined);
-        }, 1_500);
-      }
-
-      const inputProps = {
-        manifest: input.manifest,
-        timeline: input.timeline,
-        audioSrc: audioServer?.url ?? null,
+      const payload = (await response.json()) as {
+        data: {
+          videoBase64: string;
+          thumbnailBase64: string;
+          byteLength: number;
+          sha256Checksum: string;
+          durationSeconds: number;
+          width: number;
+          height: number;
+          fps: number;
+          videoCodec: string;
+          audioCodec: string | null;
+        };
       };
 
-      const browserExecutable =
-        process.env.REMOTION_BROWSER_EXECUTABLE?.trim() || undefined;
-      const selectStart = Date.now();
-      const composition = await selectComposition({
-        serveUrl,
-        id: EXPLAINER_COMPOSITION_ID,
-        inputProps,
-        ...(browserExecutable ? { browserExecutable } : {}),
-      });
-      console.info(
-        `[worker] selectComposition ready in ${((Date.now() - selectStart) / 1000).toFixed(1)}s`,
-      );
+      const videoBuf = Buffer.from(payload.data.videoBase64, 'base64');
+      const thumbBuf = Buffer.from(payload.data.thumbnailBase64, 'base64');
 
-      const dims = resolveRenderDimensions(input.outputPreset ?? this.defaultOutputPreset);
-      const parsedExplicitConcurrency = Number.parseInt(
-        process.env.REMOTION_CONCURRENCY?.trim() ?? '',
-        10,
-      );
-      const renderConcurrency = resolveRenderConcurrency({
-        explicitConcurrency: Number.isFinite(parsedExplicitConcurrency)
-          ? parsedExplicitConcurrency
-          : undefined,
-      });
-      const x264Preset = (process.env.REMOTION_X264_PRESET?.trim() ||
-        'superfast') as 'ultrafast' | 'superfast' | 'veryfast' | 'faster' | 'fast' | 'medium';
-      const renderStart = Date.now();
-      let lastLoggedBucket = -1;
-
-      console.info(
-        `[worker] Starting Remotion render (${input.jobId}): ${dims.width}x${dims.height} (${dims.preset}), ${composition.durationInFrames} frames, concurrency=${renderConcurrency}, preset=${x264Preset}`,
-      );
-
-      await renderMedia({
-        composition,
-        serveUrl,
-        ...(browserExecutable ? { browserExecutable } : {}),
-        codec: 'h264',
-        audioCodec: 'aac',
-        imageFormat: 'jpeg',
-        jpegQuality: 78,
-        x264Preset,
-        scale: dims.scale,
-        concurrency: renderConcurrency,
-        disallowParallelEncoding: false,
-        outputLocation: tmpOutputPath,
-        inputProps,
-        overwrite: true,
-        cancelSignal,
-        onProgress: ({ progress }) => {
-          const pct = Math.round(progress * 100);
-          const bucket = Math.floor(pct / 10) * 10;
-          if (bucket > lastLoggedBucket) {
-            lastLoggedBucket = bucket;
-            console.info(`[worker] Remotion render progress (${input.jobId}): ${pct}%`);
-          }
-          input.onProgress?.(pct);
-        },
-      });
-      console.info(
-        `[worker] Remotion render completed (${input.jobId}) in ${((Date.now() - renderStart) / 1000).toFixed(1)}s`,
-      );
-
-      const thumbFrame = Math.min(30, Math.max(0, composition.durationInFrames - 1));
-      const thumbStart = Date.now();
-      await renderStill({
-        composition,
-        serveUrl,
-        ...(browserExecutable ? { browserExecutable } : {}),
-        output: tmpThumbPath,
-        inputProps,
-        frame: thumbFrame,
-        scale: dims.scale,
-        overwrite: true,
-        cancelSignal,
-      });
-      console.info(
-        `[worker] Remotion thumbnail rendered (${input.jobId}) in ${((Date.now() - thumbStart) / 1000).toFixed(1)}s`,
-      );
-
-      // Atomically commit finished artifacts only after render completes cleanly.
-      await fs.rename(tmpOutputPath, outputPath);
-      await fs.rename(tmpThumbPath, thumbnailPath);
-
-      const [videoStat, thumbStat, sha256Checksum] = await Promise.all([
-        fs.stat(outputPath),
-        fs.stat(thumbnailPath),
-        computeFileSha256(outputPath),
+      await Promise.all([
+        fs.writeFile(outputPath, videoBuf),
+        fs.writeFile(thumbnailPath, thumbBuf),
       ]);
+
+      input.onProgress?.(100);
 
       return {
         outputPath,
         thumbnailPath,
-        byteLength: videoStat.size,
-        thumbnailByteLength: thumbStat.size,
-        durationSeconds: Number((composition.durationInFrames / composition.fps).toFixed(3)),
-        width: dims.width,
-        height: dims.height,
-        fps: composition.fps,
-        videoCodec: 'h264',
-        audioCodec: audioServer ? 'aac' : null,
-        hasAudio: Boolean(audioServer),
-        format: VIDEO_SPECS.OUTPUT_FORMAT,
-        sha256Checksum,
+        byteLength: videoBuf.byteLength,
+        thumbnailByteLength: thumbBuf.byteLength,
+        sha256Checksum:
+          payload.data.sha256Checksum ||
+          crypto.createHash('sha256').update(videoBuf).digest('hex'),
+        durationSeconds: payload.data.durationSeconds,
+        width: payload.data.width,
+        height: payload.data.height,
+        fps: payload.data.fps,
+        videoCodec: payload.data.videoCodec,
+        audioCodec: payload.data.audioCodec,
+        hasAudio: Boolean(payload.data.audioCodec),
+        format: 'mp4',
       };
-    } catch (error) {
-      await Promise.all([
-        fs.unlink(tmpOutputPath).catch(() => undefined),
-        fs.unlink(tmpThumbPath).catch(() => undefined),
-      ]);
-      throw error;
     } finally {
-      if (cancelPollTimer) {
-        clearInterval(cancelPollTimer);
-      }
+      if (progressPollTimer) clearInterval(progressPollTimer);
+      if (cancelPollTimer) clearInterval(cancelPollTimer);
       if (input.signal && abortListener) {
         input.signal.removeEventListener('abort', abortListener);
-      }
-      if (audioServer) {
-        await audioServer.close();
       }
     }
   }

@@ -1,6 +1,7 @@
-import type { PreparedSceneManifestDto, TimelineManifestDto } from '@aivelo/shared';
-import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { VisualPattern, type PreparedSceneManifestDto, type TimelineManifestDto } from '@aivelo/shared';
+import { AbsoluteFill, Audio, Img, Sequence, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { CaptionLayer } from '../captions/CaptionLayer.js';
+import { normalizeSceneCaptions } from '../components/MotionPrimitives.js';
 import { SceneContainer } from '../components/SceneContainer.js';
 import { SceneVisual } from '../patterns/SceneVisual.js';
 import { EDITORIAL_THEME } from '../theme.js';
@@ -11,6 +12,51 @@ export type ExplainerVideoProps = {
   timeline: TimelineManifestDto;
   audioSrc?: string | null;
 };
+
+function SceneBackdrop({
+  illustrationDataUri,
+  durationInFrames,
+  isHero,
+}: {
+  illustrationDataUri?: string | null;
+  durationInFrames: number;
+  isHero: boolean;
+}) {
+  const frame = useCurrentFrame();
+  if (!illustrationDataUri) return null;
+
+  const scale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.04, 1.14], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const panY = interpolate(frame, [0, Math.max(1, durationInFrames)], [12, -14], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+
+  return (
+    <AbsoluteFill style={{ overflow: 'hidden', pointerEvents: 'none' }}>
+      <Img
+        src={illustrationDataUri}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          opacity: isHero ? 1 : 0.16,
+          transform: `scale(${scale}) translateY(${panY}px)`,
+        }}
+      />
+      {isHero ? (
+        <AbsoluteFill
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(15, 18, 28, 0.22) 0%, rgba(15, 18, 28, 0.56) 52%, rgba(15, 18, 28, 0.68) 100%)',
+          }}
+        />
+      ) : null}
+    </AbsoluteFill>
+  );
+}
 
 export function ExplainerVideoComposition({
   manifest,
@@ -136,6 +182,11 @@ export function ExplainerVideoComposition({
             durationInFrames={sceneDurationFrames}
           >
             <FadeTransition type={timelineScene.transition} durationInFrames={12}>
+              <SceneBackdrop
+                illustrationDataUri={prepared.illustrationDataUri}
+                durationInFrames={sceneDurationFrames}
+                isHero={timelineScene.visualPattern === VisualPattern.TITLE_HOOK}
+              />
               <SceneContainer>
                 <SceneVisual
                   pattern={timelineScene.visualPattern}
@@ -145,6 +196,12 @@ export function ExplainerVideoComposition({
                   animationCues={prepared.animationCues}
                   parameters={prepared.visualParameters}
                   durationInFrames={sceneDurationFrames}
+                  illustrationDataUri={prepared.illustrationDataUri}
+                  captions={normalizeSceneCaptions(
+                    timeline.captions,
+                    timelineScene.startSeconds,
+                    timelineScene.endSeconds,
+                  )}
                 />
               </SceneContainer>
             </FadeTransition>

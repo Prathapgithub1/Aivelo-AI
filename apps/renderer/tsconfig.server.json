@@ -1,0 +1,8 @@
+{
+  "extends": "@aivelo/config/typescript/node.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src/server.ts", "src/render-service.ts"]
+}

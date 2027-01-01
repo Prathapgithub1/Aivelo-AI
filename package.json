@@ -15,6 +15,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel --workspace-concurrency=4 dev",
     "dev:stack": "pnpm --filter @aivelo/api --filter @aivelo/worker --filter @aivelo/web --parallel --workspace-concurrency=3 dev",
+    "dev:renderer:serve": "pnpm --filter @aivelo/renderer serve",
     "dev:web": "pnpm --filter @aivelo/web dev",
     "dev:api": "pnpm --filter @aivelo/api dev",
     "dev:worker": "pnpm --filter @aivelo/worker dev",

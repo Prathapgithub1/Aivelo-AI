@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createLogger } from '@aivelo/logger';
 import { workerEnv } from './config/env.js';
-import { RemotionVideoRenderer } from './pipeline/render-video.js';
+import { HttpVideoRenderer } from './pipeline/render-video.js';
 import { validateRenderedVideo } from './pipeline/validate-output.js';
 import { createProcessorRegistry } from './processors/interfaces.js';
 import { PublishIntentPoller } from './processors/publish-processor.js';
@@ -39,12 +39,14 @@ export async function startWorker() {
     closeDb = async () => {
       await client.close();
     };
+    const workerSecret = getWorkerSecret();
     const outputPreset =
       workerEnv.REMOTION_OUTPUT_PRESET ?? (workerEnv.NODE_ENV === 'production' ? '1080p' : '480p');
     processors = createProcessorRegistry({
       db,
-      videoRenderer: new RemotionVideoRenderer({
-        entryPoint: workerEnv.RENDERER_ENTRY_POINT?.trim() || undefined,
+      videoRenderer: new HttpVideoRenderer({
+        rendererUrl: workerEnv.RENDERER_URL,
+        workerSecret,
         artifactsRootDir: workerEnv.WORKER_ARTIFACTS_DIR?.trim() || undefined,
         outputPreset,
       }),
@@ -66,7 +68,6 @@ export async function startWorker() {
         (workerEnv.WORKER_VERIFY_DECODE === undefined && workerEnv.NODE_ENV === 'production'),
       validateOutput: validateRenderedVideo,
     });
-    const workerSecret = getWorkerSecret();
     consumer = new MongoJobConsumer({
       db,
       logger,

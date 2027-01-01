@@ -91,11 +91,31 @@ export function buildTimelineManifest(input: BuildTimelineInput): TimelineManife
     totalDuration >= VIDEO_SPECS.MIN_DURATION_SECONDS &&
     totalDuration <= VIDEO_SPECS.MAX_DURATION_SECONDS;
 
+  // Clamp all caption cues to [0, totalDuration] so STT timestamps slightly past audio end never fail caption_bounds.
+  const clampedCaptions: CaptionCueDto[] = [];
+  for (const cue of captions) {
+    const start = Math.max(0, Math.min(cue.startSeconds, Number(Math.max(0, totalDuration - 0.05).toFixed(3))));
+    const end = Math.max(
+      Number(Math.min(totalDuration, start + 0.05).toFixed(3)),
+      Math.min(cue.endSeconds, totalDuration),
+    );
+    const prev = clampedCaptions[clampedCaptions.length - 1];
+    const safeStart = prev && start < prev.endSeconds ? prev.endSeconds : start;
+    const safeEnd = Math.max(safeStart, Math.min(end, totalDuration));
+    if (safeEnd > safeStart) {
+      clampedCaptions.push({
+        ...cue,
+        startSeconds: Number(safeStart.toFixed(3)),
+        endSeconds: Number(safeEnd.toFixed(3)),
+      });
+    }
+  }
+
   return {
     durationSeconds: totalDuration,
     withinTargetRange,
     scenes: timelineScenes,
-    captions,
+    captions: clampedCaptions,
     mismatches,
     wordCount: timedWords.length,
   };

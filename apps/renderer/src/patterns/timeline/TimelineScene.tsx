@@ -1,4 +1,9 @@
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  KineticCameraRig,
+  resolveActiveNodeIndex,
+  WhiteboardUnderline,
+} from '../../components/MotionPrimitives.js';
 import { EDITORIAL_THEME } from '../../theme.js';
 import { extractDiagramSpec, truncateAtWord } from '../content.js';
 import type { SceneVisualProps } from '../title-hook/TitleHookScene.js';
@@ -10,6 +15,7 @@ export function TimelineScene({
   animationCues,
   parameters = {},
   durationInFrames,
+  captions,
 }: SceneVisualProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -28,30 +34,37 @@ export function TimelineScene({
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
-  const activeIdx = Math.min(
-    phases.length - 1,
-    Math.floor(
-      interpolate(frame, [10, Math.max(24, durationInFrames * 0.85)], [0, phases.length - 0.01], {
-        extrapolateLeft: 'clamp',
-        extrapolateRight: 'clamp',
-      }),
-    ),
-  );
+  const activeIdx = resolveActiveNodeIndex({
+    nodes: phases,
+    frame,
+    fps,
+    durationInFrames,
+    captions,
+    startDelayFrames: 10,
+  });
 
   return (
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 30 }}>
-      <h2
-        style={{
-          margin: 0,
-          fontSize: EDITORIAL_THEME.type.headline - 10,
-          fontWeight: 800,
-          lineHeight: 1.18,
-          color: EDITORIAL_THEME.colors.ink,
-          textAlign: 'center',
-        }}
-      >
-        {truncateAtWord(heading, 52)}
-      </h2>
+    <KineticCameraRig
+      frame={frame}
+      durationInFrames={durationInFrames}
+      activeIndex={activeIdx}
+      totalCount={phases.length}
+    >
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 30 }}>
+      <div style={{ textAlign: 'center' }}>
+        <h2
+          style={{
+            margin: 0,
+            fontSize: EDITORIAL_THEME.type.headline - 10,
+            fontWeight: 800,
+            lineHeight: 1.18,
+            color: EDITORIAL_THEME.colors.ink,
+          }}
+        >
+          {truncateAtWord(heading, 52)}
+        </h2>
+        <WhiteboardUnderline frame={frame} delay={6} width={180} />
+      </div>
 
       <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 30, paddingLeft: 16 }}>
         <div
@@ -162,6 +175,7 @@ export function TimelineScene({
           {spec.highlightLabel}
         </div>
       ) : null}
-    </div>
+      </div>
+    </KineticCameraRig>
   );
 }

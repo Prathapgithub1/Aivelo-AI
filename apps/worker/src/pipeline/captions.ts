@@ -23,8 +23,21 @@ function visualLength(text: string): number {
   return Array.from(text.replace(/\p{M}/gu, '')).length;
 }
 
+function splitOversizedWord(word: string, maxCharsPerLine: number): string[] {
+  if (visualLength(word) <= maxCharsPerLine) return [word];
+  const graphemes = graphemeSegmenter
+    ? Array.from(graphemeSegmenter.segment(word), (s) => s.segment)
+    : Array.from(word);
+  const chunks: string[] = [];
+  for (let i = 0; i < graphemes.length; i += maxCharsPerLine) {
+    chunks.push(graphemes.slice(i, i + maxCharsPerLine).join(''));
+  }
+  return chunks;
+}
+
 function splitIntoBalancedLines(words: string[], maxCharsPerLine: number, maxLines: number): string[] {
-  const full = words.join(' ').trim();
+  const normalizedWords = words.flatMap((w) => splitOversizedWord(w, maxCharsPerLine));
+  const full = normalizedWords.join(' ').trim();
   if (!full) return [];
   if (visualLength(full) <= maxCharsPerLine || maxLines <= 1) {
     return [full];
@@ -36,9 +49,9 @@ function splitIntoBalancedLines(words: string[], maxCharsPerLine: number, maxLin
   let bestScore = Number.POSITIVE_INFINITY;
 
   let running = '';
-  for (let i = 0; i < words.length - 1; i += 1) {
-    running = running ? `${running} ${words[i]}` : words[i]!;
-    const remainder = words.slice(i + 1).join(' ');
+  for (let i = 0; i < normalizedWords.length - 1; i += 1) {
+    running = running ? `${running} ${normalizedWords[i]}` : normalizedWords[i]!;
+    const remainder = normalizedWords.slice(i + 1).join(' ');
     const runLen = visualLength(running);
     const remLen = visualLength(remainder);
     if (runLen <= maxCharsPerLine && remLen <= maxCharsPerLine) {
@@ -51,13 +64,16 @@ function splitIntoBalancedLines(words: string[], maxCharsPerLine: number, maxLin
   }
 
   if (bestSplit >= 0) {
-    return [words.slice(0, bestSplit + 1).join(' '), words.slice(bestSplit + 1).join(' ')];
+    return [
+      normalizedWords.slice(0, bestSplit + 1).join(' '),
+      normalizedWords.slice(bestSplit + 1).join(' '),
+    ];
   }
 
   // Fallback: pack greedily up to maxLines
   const lines: string[] = [];
   let current = '';
-  for (const w of words) {
+  for (const w of normalizedWords) {
     const candidate = current ? `${current} ${w}` : w;
     if (visualLength(candidate) <= maxCharsPerLine || lines.length >= maxLines - 1) {
       current = candidate;
@@ -154,12 +170,23 @@ export function buildCaptionCues(
 
   flushBucket();
 
-  // Ensure strictly non-overlapping cue end times (even for ultra-fast adjacent words)
-  for (let i = 0; i < cues.length - 1; i += 1) {
+  // Ensure strictly non-overlapping cue end times (even for ultra-fast or identical-timestamp words)
+  for (let i = 0; i < cues.length; i += 1) {
     const curr = cues[i]!;
-    const next = cues[i + 1]!;
-    if (curr.endSeconds > next.startSeconds) {
-      curr.endSeconds = Number(Math.max(curr.startSeconds + 0.01, next.startSeconds).toFixed(3));
+    if (curr.startSeconds < 0) curr.startSeconds = 0;
+    if (curr.endSeconds <= curr.startSeconds) {
+      curr.endSeconds = Number((curr.startSeconds + 0.05).toFixed(3));
+    }
+    const next = cues[i + 1];
+    if (next && curr.endSeconds > next.startSeconds) {
+      const clampedEnd = Number(Math.max(curr.startSeconds + 0.01, next.startSeconds).toFixed(3));
+      curr.endSeconds = clampedEnd;
+      if (next.startSeconds < curr.endSeconds) {
+        next.startSeconds = curr.endSeconds;
+        if (next.endSeconds <= next.startSeconds) {
+          next.endSeconds = Number((next.startSeconds + 0.05).toFixed(3));
+        }
+      }
     }
   }
 

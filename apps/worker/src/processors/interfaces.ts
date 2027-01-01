@@ -22,6 +22,11 @@ import { resolveRenderDimensions, type RenderOutputPreset, type VideoRenderer } 
 import { buildTimelineManifest } from '../pipeline/timeline.js';
 import type { ValidateOutputOptions } from '../pipeline/validate-output.js';
 import { WorkerDeepgramClient, WorkerDeepgramError } from '../providers/deepgram.js';
+import {
+  GeminiIllustrationProvider,
+  enrichManifestWithIllustrations,
+  type SceneIllustrationProvider,
+} from '../providers/gemini-image.js';
 import type { ArtifactUploader } from '../storage/artifact-uploader.js';
 
 export interface JobProcessor {
@@ -42,6 +47,7 @@ const ORDERED_STAGES: readonly GenerationStage[] = [
 export interface VideoGenerationProcessorDeps {
   db?: Db;
   deepgramClient?: WorkerDeepgramClient;
+  illustrationProvider?: SceneIllustrationProvider;
   videoRenderer?: VideoRenderer;
   artifactUploader?: ArtifactUploader;
   artifactsRootDir?: string;
@@ -450,11 +456,21 @@ export class VideoGenerationProcessor implements JobProcessor {
             let lastReportedAt = 0;
             let lastHeartbeatAt = Date.now();
             let pendingProgressWrite: Promise<void> = Promise.resolve();
+            const activeIllustrationProvider =
+              this.deps.illustrationProvider ??
+              (process.env.GEMINI_API_KEY?.trim()
+                ? new GeminiIllustrationProvider(process.env.GEMINI_API_KEY.trim())
+                : null);
+            const renderManifest = await enrichManifestWithIllustrations(
+              prepared,
+              activeIllustrationProvider,
+            );
+
             try {
               renderedArtifact = await this.deps.videoRenderer.render({
                 projectId: job.projectId,
                 jobId: job.id,
-                manifest: prepared,
+                manifest: renderManifest,
                 timeline,
                 audioBuffer,
                 artifactsRootDir: artifactsRoot,
@@ -556,13 +572,13 @@ export class VideoGenerationProcessor implements JobProcessor {
               checksTotal: validation.checks.length,
             };
             if (!validation.valid) {
-              const failedNames = validation.checks
-                .filter((c) => !c.passed)
-                .map((c) => c.name)
-                .join(', ');
+              const failedChecks = validation.checks.filter((c) => !c.passed);
+              const failedDetails = failedChecks
+                .map((c) => `${c.name}: ${c.actual}`)
+                .join('; ');
               throw new WorkerDeepgramError(
                 'VALIDATION_ERROR',
-                `Rendered video failed output validation (${failedNames}).`,
+                `Rendered video failed output validation (${failedDetails}).`,
                 false,
               );
             }
